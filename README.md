@@ -20,8 +20,8 @@ Requirements: minSdk 24, Jetpack Compose.
 
 ```kotlin
 dependencies {
-    implementation("id.fichy.camera:camera-core:0.1.0")
-    implementation("id.fichy.camera:camera-receipt:0.1.0") // optional
+    implementation("id.fichy.camera:camera-core:0.2.0")
+    implementation("id.fichy.camera:camera-receipt:0.2.0") // optional
 }
 ```
 
