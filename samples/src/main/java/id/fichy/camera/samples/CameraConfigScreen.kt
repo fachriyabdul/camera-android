@@ -5,13 +5,16 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +23,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -50,8 +55,15 @@ import id.fichy.core.camera.ui.CameraPreviewHost
 import id.fichy.core.camera.ui.rememberCameraEngine
 import kotlinx.coroutines.launch
 
-private val aspectOptions = listOf<Pair<String, CameraAspectRatio?>>(
-    "Auto" to null,
+// null preview ratio = match the view, i.e. full screen.
+private val previewOptions = listOf<Pair<String, CameraAspectRatio?>>(
+    "Full Screen" to null,
+    "3:4" to CameraAspectRatio.Ratio3x4,
+    "9:16" to CameraAspectRatio.Ratio9x16,
+)
+
+private val captureOptions = listOf<Pair<String, CameraAspectRatio?>>(
+    "Ikut preview" to null,
     "3:4" to CameraAspectRatio.Ratio3x4,
     "9:16" to CameraAspectRatio.Ratio9x16,
 )
@@ -75,6 +87,7 @@ fun CameraConfigScreen() {
 
     var config by remember { mutableStateOf(CameraConfig()) }
     var zoom by remember { mutableFloatStateOf(1f) }
+    var showPanel by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf("Siap") }
 
     val audioPermission = rememberLauncherForActivityResult(
@@ -98,16 +111,24 @@ fun CameraConfigScreen() {
         if (this is CameraResult.Failure) message = "$label gagal: $error"
     }
 
-    Column(Modifier.fillMaxSize().systemBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
         CameraPreviewHost(
             engine = engine,
             config = config,
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxSize(),
         )
 
-        Column(
+        TextButton(
+            onClick = { showPanel = !showPanel },
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding(),
+        ) { Text(if (showPanel) "Sembunyikan" else "Pengaturan") }
+
+        if (showPanel) Column(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
+                .navigationBarsPadding()
                 .heightIn(max = 320.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(12.dp),
@@ -164,15 +185,18 @@ fun CameraConfigScreen() {
                     }
                 }
             }
-            Option("Aspect ratio") {
-                aspectOptions.forEach { (label, ratio) ->
+            Option("Preview") {
+                previewOptions.forEach { (label, ratio) ->
+                    Chip(label, config.streamConfig.previewAspectRatio == ratio) {
+                        config = config.copy(streamConfig = config.streamConfig.copy(previewAspectRatio = ratio))
+                    }
+                }
+            }
+            Option("Hasil foto & video") {
+                captureOptions.forEach { (label, ratio) ->
                     Chip(label, config.streamConfig.photoAspectRatio == ratio) {
                         config = config.copy(
-                            streamConfig = config.streamConfig.copy(
-                                previewAspectRatio = ratio,
-                                photoAspectRatio = ratio,
-                                videoAspectRatio = ratio,
-                            ),
+                            streamConfig = config.streamConfig.copy(photoAspectRatio = ratio, videoAspectRatio = ratio),
                         )
                     }
                 }
