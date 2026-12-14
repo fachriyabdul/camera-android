@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.media.Image
 import android.media.ImageReader
 import id.fichy.core.camera.api.analysis.NormalizedQuad
+import id.fichy.core.camera.api.overlay.CameraOverlayFrame
 import id.fichy.core.camera.api.overlay.CameraOverlayFrameProvider
 import id.fichy.core.camera.detection.PerspectiveCropper
 import id.fichy.core.camera.preview.PreviewTransformSnapshot
@@ -27,7 +28,15 @@ internal class JpegPhotoProcessor(
     private val previewTransformProvider: () -> PreviewTransformSnapshot?,
     private val rotationProvider: () -> Int,
     private val isFrontProvider: () -> Boolean,
+    // True when the photo has no aspect ratio of its own: crop it to what the preview shows.
+    private val cropToPreviewProvider: () -> Boolean = { false },
 ) {
+    private fun fullViewFrame(): CameraOverlayFrame? {
+        if (!cropToPreviewProvider()) return null
+        val t = previewTransformProvider() ?: return null
+        return CameraOverlayFrame(0f, 0f, t.viewWidth.toFloat(), t.viewHeight.toFloat())
+    }
+
     data class Params(
         val displayName: String,
         val maxKb: Long?,
@@ -70,8 +79,7 @@ internal class JpegPhotoProcessor(
 
             val finalBitmap = params.cropQuad
                 ?.let { quad -> PerspectiveCropper.crop(transformed, quad) ?: transformed }
-                ?: overlayFrameProvider
-                    ?.currentFrame()
+                ?: (overlayFrameProvider?.currentFrame() ?: fullViewFrame())
                     ?.let { frame ->
                         mapOverlayFrameToImageCrop(
                             overlayFrame = frame,

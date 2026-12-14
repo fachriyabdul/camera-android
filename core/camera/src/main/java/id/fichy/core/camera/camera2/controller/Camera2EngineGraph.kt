@@ -70,6 +70,7 @@ internal class Camera2EngineGraph(
         previewTransformProvider = { textureViewController.currentTransformSnapshot() },
         rotationProvider = { orientation.jpegOrientation() },
         isFrontProvider = { cameraConfigProvider().lens == CameraLens.Front },
+        cropToPreviewProvider = { cameraConfigProvider().streamConfig.photoAspectRatio == null },
     )
 
     val previewSession = PreviewSessionController(

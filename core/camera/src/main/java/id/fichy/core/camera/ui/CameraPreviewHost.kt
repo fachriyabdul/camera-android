@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -36,6 +38,7 @@ import id.fichy.core.camera.api.storage.CameraOutputStore
 import id.fichy.core.camera.api.engine.CameraPreviewSurface
 import id.fichy.core.camera.api.result.CameraError
 import id.fichy.core.camera.api.result.CameraResult
+import id.fichy.core.camera.sizing.toPreviewDisplayRatio
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -121,7 +124,10 @@ fun CameraPreviewHost(
         }
     }
 
-    Box(modifier = modifier) {
+    // An explicit previewAspectRatio is shown as that ratio, centered; null fills the whole host.
+    val previewRatio = config.streamConfig.previewAspectRatio?.toPreviewDisplayRatio()
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Box(modifier = if (previewRatio != null) Modifier.aspectRatio(previewRatio) else Modifier.fillMaxSize()) {
         AndroidView(
             modifier = Modifier
                 .fillMaxSize()
@@ -140,6 +146,7 @@ fun CameraPreviewHost(
         )
 
         overlay()
+        }
     }
 
     LaunchedEffect(

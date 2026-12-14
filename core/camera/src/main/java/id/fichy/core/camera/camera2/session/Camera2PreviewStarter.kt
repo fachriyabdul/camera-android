@@ -3,7 +3,6 @@ package id.fichy.core.camera.camera2.session
 import android.Manifest
 import android.hardware.camera2.CameraCharacteristics
 import android.util.Size
-import id.fichy.core.camera.api.config.CameraAspectRatio
 import id.fichy.core.camera.api.state.CameraLens
 import id.fichy.core.camera.sizing.CameraStreamSizeSelector
 import id.fichy.core.camera.api.config.CameraConfig
@@ -66,7 +65,7 @@ internal class Camera2PreviewStarter(
                     CameraStreamSizeSelector.outputAspectRatio(resources.previewSize)
                 } else {
                     config.streamConfig.photoAspectRatio?.toOutputAspectRatio()
-                        ?: CameraAspectRatio.Ratio3x4.toOutputAspectRatio()
+                        ?: CameraStreamSizeSelector.outputAspectRatio(resources.previewSize)
                 },
                 preference = config.streamConfig.photoResolution,
             )
@@ -79,7 +78,7 @@ internal class Camera2PreviewStarter(
             resources.videoSize = selectVideoSize(
                 map = map,
                 preferredAspect = config.streamConfig.videoAspectRatio?.toOutputAspectRatio()
-                    ?: CameraAspectRatio.Ratio9x16.toOutputAspectRatio(),
+                    ?: CameraStreamSizeSelector.outputAspectRatio(resources.previewSize),
                 preference = config.streamConfig.videoResolution,
             )
 
