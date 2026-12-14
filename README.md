@@ -88,7 +88,148 @@ LaunchedEffect(engine) {
 | `streamConfig.previewScaleMode` | `Cover` fills the preview area, `Fit` shows the whole frame |
 | `streamConfig.photoResolution` / `videoResolution` | `Auto`, `Lowest`, `Highest` or a `Preset` such as `Fhd1080` |
 
-For a full-screen preview with 3:4 photos, set `previewAspectRatio = null` and `photoAspectRatio = CameraAspectRatio.Ratio3x4`.
+## Aspect ratios and CropMode
+
+The preview and the saved files have separate ratios, so a full-screen preview can still produce 3:4 files. `cropMode` decides what "3:4" means when the photo or video ratio is set explicitly:
+
+| Preview | Photo / video ratio | `cropMode` | File content |
+|---|---|---|---|
+| Full screen | `null` | any | What the preview shows. The photo is cropped to it |
+| Full screen | 3:4 | `None` (default) | The sensor's own 3:4 frame. Wider than what the preview showed |
+| Full screen | 3:4 | `ToPreview` | A 3:4 area cut out of what the preview showed. The file matches the screen |
+| `Fit` scale mode | any | any | Whole frame; nothing is cut |
+
+```kotlin
+val sensorThreeByFour = CameraConfig(
+    streamConfig = CameraStreamConfig(
+        previewAspectRatio = null,
+        photoAspectRatio = CameraAspectRatio.Ratio3x4,
+        cropMode = CropMode.None,
+    ),
+)
+
+val whatYouSeeThreeByFour = sensorThreeByFour.copy(
+    streamConfig = sensorThreeByFour.streamConfig.copy(cropMode = CropMode.ToPreview),
+)
+```
+
+Photos are cropped by the library. **Videos are not**: `MediaRecorder` cannot cut frames. For a video whose preview and frame differ, `CapturedMedia.visibleRegion` is a `NormalizedRect` (0..1, origin top-left, measured on the upright frame) with the part the preview showed; it is `null` when the file already matches. Feed it to your own transcoder, for example the `Crop` effect of Media3 Transformer, to get a video that matches the screen.
+
+```kotlin
+is CameraEvent.RecordingSaved -> event.output.visibleRegion?.let { region ->
+    region.left; region.top; region.right; region.bottom
+}
+```
+
+## Frame analysis
+
+Set `analysis` to receive camera frames without touching Camera2. It is off (`null`) by default and works on the back lens only.
+
+```kotlin
+CameraConfig(
+    analysis = FrameAnalysisConfig(
+        targetLongEdge = 480,
+        maxFps = 10,
+        format = AnalysisFormat.Rgb,
+    ),
+)
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `targetLongEdge` | 240 | Longest side of the emitted frame in pixels (16..4096). The camera stream is chosen with at least `max(640, targetLongEdge)` on its long edge |
+| `maxFps` | 12 | Upper bound on frames per second (1..60) |
+| `format` | `Luma` | `Luma` fills `frame.luma` only. `Rgb` also fills `frame.argb`, which costs more CPU |
+
+Every `LumaFrame` is upright, so no rotation is needed. If your collector is slower than the camera, old frames are dropped.
+
+```kotlin
+engine.analysisFrames.collect { frame ->
+    val bitmap = frame.argb?.let {
+        Bitmap.createBitmap(it, frame.width, frame.height, Bitmap.Config.ARGB_8888)
+    }
+}
+```
+
+Sizes to start from: 240 for receipt detection (what `camera-receipt` is tuned for), around 480 for faces, 720 to 1280 for barcodes, and an RGB frame at your model's input size for object detection. These are starting points, not guarantees; test on your devices.
+
+## Photo options
+
+```kotlin
+engine.capturePhoto(
+    PhotoCaptureRequest(
+        displayName = "photo.jpg",
+        maxFileSizeKb = 800,
+        cropQuad = quad,
+    ),
+)
+```
+
+- `maxFileSizeKb`: lowers the JPEG quality step by step until the file fits; fails with `FileWriteFailed` if it cannot at the minimum quality.
+- `cropQuad`: a `NormalizedQuad` cut out with perspective correction.
+- `displayName` is the file name, extension included. `CaptureMetadata` is deprecated and ignored: the mime type always describes the encoded file.
+
+To crop to an area of your own UI, mark it with `cameraOverlayFrame`. The photo is cut to that area when no `cropQuad` is given:
+
+```kotlin
+val frameState = rememberCameraOverlayFrameState()
+
+CameraPreviewHost(
+    engine = engine,
+    overlayFrameState = frameState,
+    modifier = Modifier.fillMaxSize(),
+    overlay = {
+        Box(Modifier.align(Alignment.Center).size(280.dp, 180.dp).cameraOverlayFrame(frameState))
+    },
+)
+```
+
+## Changing things at runtime
+
+```kotlin
+engine.switchLens()
+engine.setLens(CameraLens.Front)
+engine.updateStreamConfig(newStreamConfig)
+engine.pausePreview()
+engine.resumePreview()
+engine.getResolutionCapabilities(CameraLens.Back, streamConfig)
+```
+
+`state` exposes ready-made flags: `canCapturePhoto`, `canStartRecording`, `canStopRecording`, `canSwitchLens`, plus `isRecording`, `recording` (elapsed time and limits), `availableLenses`, `resolvedStreamSizes` and `zoomRatio`. `getResolutionCapabilities` lists the photo and video resolutions the device offers for a lens.
+
+## Permission and status
+
+`CameraPreviewHost` asks for `CAMERA` itself (`autoRequestPermission = true`). Follow it with `onPreviewStatusChanged`:
+
+```kotlin
+CameraPreviewHost(
+    engine = engine,
+    onPreviewStatusChanged = { status ->
+        when (status) {
+            CameraPreviewStatus.WaitingPermission,
+            CameraPreviewStatus.PermissionDenied,
+            CameraPreviewStatus.Starting,
+            CameraPreviewStatus.Previewing -> Unit
+            is CameraPreviewStatus.Error -> status.error
+        }
+    },
+)
+```
+
+## Errors
+
+Failures are values, not exceptions: `CameraResult.Failure(error)` and `CameraEvent.Failure(error)` carry a `CameraError`: `PermissionDenied`, `CameraUnavailable`, `LensUnavailable`, `PreviewUnavailable`, `InvalidConfig`, `StorageUnavailable`, `FileWriteFailed`, `CaptureFailed`, `RecordingStartFailed`, `RecordingStopFailed`, `AlreadyRecording`, `NotRecording`, `MicrophoneUnavailable` and `Unknown(cause)`.
+
+If the camera is taken by another app or disconnects after it opened, a running recording is discarded (`RecordingCanceled`), the state becomes `CameraEngineStatus.Failed(CameraUnavailable)`, and a `Failure` event is sent. The preview starts again the next time the host returns to the foreground.
+
+## Without Compose
+
+```kotlin
+val view = CameraPreviewView(context)
+view.bind(lifecycleOwner, engine, CameraConfig())
+```
+
+`CameraPreviewView` starts and stops the preview with the lifecycle owner. Create the engine with `CameraEngineFactory.create(context)` and call `engine.release()` when you are done.
 
 ## Video
 
@@ -98,7 +239,7 @@ engine.startRecording(VideoRecordingRequest("video_${System.currentTimeMillis()}
 engine.stopRecording() // CameraResult<CapturedMedia>
 ```
 
-`VideoRecordingRequest` accepts `frameRate`, `bitrate`, `maxDurationMs` and `maxFileSizeKb`. Recording stops on its own when a limit is reached and emits `CameraEvent.RecordingSaved` with the reason.
+`VideoRecordingRequest` accepts `frameRate`, `bitrate` (`Auto` or `Fixed(bitsPerSecond)`), `maxDurationMs` and `maxFileSizeKb`. Recording stops on its own when a limit is reached and emits `CameraEvent.RecordingSaved` with the reason.
 
 ## Zoom
 
