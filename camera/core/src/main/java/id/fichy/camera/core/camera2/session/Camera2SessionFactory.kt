@@ -12,6 +12,7 @@ import android.view.Surface
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal class Camera2SessionFactory(
     private val cameraManager: CameraManager,
@@ -21,12 +22,17 @@ internal class Camera2SessionFactory(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @SuppressLint("MissingPermission")
-    suspend fun openDevice(id: String): CameraDevice = suspendCancellableCoroutine { cont ->
+    suspend fun openDevice(
+        id: String,
+        onLost: () -> Unit = {},
+    ): CameraDevice = suspendCancellableCoroutine { cont ->
+        val opened = AtomicBoolean(false)
         cameraManager.openCamera(
             id,
             object : CameraDevice.StateCallback() {
                 override fun onOpened(device: CameraDevice) {
                     if (cont.isActive) {
+                        opened.set(true)
                         cont.resume(device) { _, _, _ -> this.runCatching { device.close() } }
                     } else {
                         runCatching { device.close() }
@@ -35,7 +41,9 @@ internal class Camera2SessionFactory(
 
                 override fun onDisconnected(device: CameraDevice) {
                     runCatching { device.close() }
-                    if (cont.isActive) {
+                    if (opened.get()) {
+                        onLost()
+                    } else if (cont.isActive) {
                         cont.resumeWith(Result.failure(IllegalStateException("Camera disconnected")))
                     }
                 }
@@ -45,7 +53,9 @@ internal class Camera2SessionFactory(
                     error: Int,
                 ) {
                     runCatching { device.close() }
-                    if (cont.isActive) {
+                    if (opened.get()) {
+                        onLost()
+                    } else if (cont.isActive) {
                         cont.resumeWith(Result.failure(IllegalStateException("Camera error $error")))
                     }
                 }

@@ -31,6 +31,7 @@ internal class Camera2PreviewStarter(
     private val previewSession: PreviewSessionController,
     private val stateMachine: CameraStateStore,
     private val analysisSourceFactory: (Size) -> AnalysisFrameSource,
+    private val onDeviceLost: () -> Unit,
 ) {
     suspend fun open(config: CameraConfig): CameraResult<Unit> {
         if (!permissionChecker.has(Manifest.permission.CAMERA)) {
@@ -84,7 +85,7 @@ internal class Camera2PreviewStarter(
 
             resources.maxZoomRatio = CameraZoomCalculator.maxRatio(characteristics.hardwareMaxZoomRatio())
 
-            resources.cameraDevice = sessionFactory.openDevice(id)
+            resources.cameraDevice = sessionFactory.openDevice(id, onDeviceLost)
             when (val previewResult = previewSession.createPreview()) {
                 is CameraResult.Success -> {
                     stateMachine.previewing(

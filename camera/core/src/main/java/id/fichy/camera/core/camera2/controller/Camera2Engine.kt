@@ -382,7 +382,8 @@ internal class Camera2Engine(
         activeGraph?.textureViewController?.clearListener()
         activeGraph?.resources?.closeAll()
 
-        return Camera2EngineGraph(
+        lateinit var graph: Camera2EngineGraph
+        graph = Camera2EngineGraph(
             context = context,
             outputStore = outputStore,
             previewSurface = surface,
@@ -393,9 +394,43 @@ internal class Camera2Engine(
                 executionContext.scope.launch { stopPreview() }
             },
             onAnalysisFrame = { frame -> analysisFrameFlow.tryEmit(frame) },
-        ).also { graph ->
-            activeGraph = graph
-            activeSurface = surface
+            onRecordingLimitReached = { reason -> handleRecordingLimit(graph, reason) },
+            onDeviceLost = { handleDeviceLost(graph) },
+        )
+        activeGraph = graph
+        activeSurface = surface
+        return graph
+    }
+
+    // Limit reached inside MediaRecorder: stop through the gate so it cannot race a user command.
+    private fun handleRecordingLimit(graph: Camera2EngineGraph, reason: RecordingStopReason) {
+        executionContext.scope.launch {
+            operationGate.run {
+                if (released || activeGraph !== graph || !graph.recordingCoordinator.recording) return@run
+                runAction {
+                    withContext(executionContext.dispatcher) {
+                        graph.recordingCoordinator.stopRecording(reason)
+                    }
+                }
+            }
+        }
+    }
+
+    // Camera taken by another app, unplugged or hit a fatal error after it had opened.
+    private fun handleDeviceLost(graph: Camera2EngineGraph) {
+        executionContext.scope.launch {
+            operationGate.run {
+                val status = stateMachine.state.value.status
+                if (released || activeGraph !== graph) return@run
+                if (status == CameraEngineStatus.Idle || status is CameraEngineStatus.Failed) return@run
+                withContext(executionContext.dispatcher) {
+                    if (graph.recordingCoordinator.recording) {
+                        graph.recordingCoordinator.cancelRecording(emitEvent = true)
+                    }
+                    graph.resources.closeAll()
+                    failure(CameraError.CameraUnavailable, terminal = true)
+                }
+            }
         }
     }
 

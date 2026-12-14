@@ -45,11 +45,11 @@ internal class VideoRecordingSession(
     private val stateMachine: CameraStateStore,
     private val previewSession: PreviewSessionController,
     private val characteristicsProvider: () -> CameraCharacteristics?,
+    private val onLimitReached: (RecordingStopReason) -> Unit,
 ) {
     var recording: Boolean = false
         private set
 
-    private var finishingRecording = false
     private var activeRequest: VideoRecordingRequest? = null
     private var activeReservation: PendingCameraOutput? = null
     private var activeStartedAtMs = 0L
@@ -90,9 +90,7 @@ internal class VideoRecordingSession(
                 maxDurationMs = request.maxDurationMs,
                 maxFileSizeKb = request.maxFileSizeKb,
                 audioEnabled = audioEnabled,
-                onLimitReached = { reason ->
-                    scope.launch { stopRecording(reason) }
-                },
+                onLimitReached = onLimitReached,
             )
 
             val device = resources.cameraDevice ?: error("No camera")
@@ -119,7 +117,6 @@ internal class VideoRecordingSession(
             videoPipeline.startRecording()
 
             recording = true
-            finishingRecording = false
             activeRequest = request
             activeStartedAtMs = SystemClock.elapsedRealtime()
             stateMachine.recordingStarted(request)
@@ -137,11 +134,10 @@ internal class VideoRecordingSession(
     }
 
     suspend fun stopRecording(reason: RecordingStopReason): CameraResult<CapturedMedia> {
-        if (!recording || finishingRecording) {
+        if (!recording) {
             return failure(CameraError.NotRecording)
         }
 
-        finishingRecording = true
         recording = false
         ticker?.cancel()
         ticker = null
@@ -152,7 +148,6 @@ internal class VideoRecordingSession(
         activeRequest = null
         activeReservation = null
         activeStartedAtMs = 0L
-        finishingRecording = false
 
         try {
             val uri = videoPipeline.stopRecordingAndGetUri()
@@ -188,12 +183,11 @@ internal class VideoRecordingSession(
     }
 
     suspend fun cancelRecording(emitEvent: Boolean): CameraResult<Unit> {
-        if (!recording && !finishingRecording) {
+        if (!recording) {
             return failure(CameraError.NotRecording)
         }
 
         recording = false
-        finishingRecording = false
         ticker?.cancel()
         ticker = null
         activeRequest = null
@@ -213,7 +207,6 @@ internal class VideoRecordingSession(
 
     fun resetRecording() {
         recording = false
-        finishingRecording = false
         activeRequest = null
         activeReservation = null
         activeStartedAtMs = 0L

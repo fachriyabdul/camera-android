@@ -18,6 +18,7 @@ import id.fichy.camera.core.api.storage.CameraOutputStore
 import android.content.Context
 import android.hardware.camera2.CameraManager
 import id.fichy.camera.core.api.state.CameraLens
+import id.fichy.camera.core.api.state.RecordingStopReason
 import id.fichy.camera.core.api.config.CameraConfig
 import id.fichy.camera.core.api.engine.CameraPreviewSurface
 import id.fichy.camera.core.capture.JpegPhotoProcessor
@@ -33,6 +34,8 @@ internal class Camera2EngineGraph(
     cameraConfigProvider: () -> CameraConfig,
     onTextureDestroyed: () -> Unit,
     onAnalysisFrame: (LumaFrame) -> Unit,
+    onRecordingLimitReached: (RecordingStopReason) -> Unit,
+    onDeviceLost: () -> Unit,
 ) {
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     val stateMachine = stateStore
@@ -106,6 +109,7 @@ internal class Camera2EngineGraph(
         stateMachine = stateMachine,
         previewSession = previewSession,
         characteristicsProvider = { lensRegistry.characteristics(cameraConfigProvider().lens) },
+        onLimitReached = onRecordingLimitReached,
     )
     val previewStarter = Camera2PreviewStarter(
         textureViewController = textureViewController,
@@ -115,6 +119,7 @@ internal class Camera2EngineGraph(
         sessionFactory = sessionFactory,
         previewSession = previewSession,
         stateMachine = stateMachine,
+        onDeviceLost = onDeviceLost,
         analysisSourceFactory = { size ->
             AnalysisFrameSource(
                 size = size,
