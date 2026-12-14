@@ -20,14 +20,11 @@ import id.fichy.core.camera.camera2.session.Camera2SessionFactory
 import id.fichy.core.camera.camera2.session.Camera2SessionResources
 import id.fichy.core.camera.camera2.session.Camera2SurfaceTargets
 import id.fichy.core.camera.camera2.session.PreviewSessionController
-import id.fichy.core.camera.capture.mediaStoragePath
 import id.fichy.core.camera.error.toCameraError
 import id.fichy.core.camera.preview.TexturePreviewRenderer
 import id.fichy.core.camera.state.CameraStateStore
-import id.fichy.core.storage.file.FileStorage
-import id.fichy.core.storage.file.model.FileTarget
-import id.fichy.core.storage.file.PendingFile
-import id.fichy.core.storage.file.result.getOrNull
+import id.fichy.core.camera.api.storage.CameraOutputStore
+import id.fichy.core.camera.api.storage.PendingCameraOutput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -37,7 +34,7 @@ import kotlinx.coroutines.launch
 
 internal class VideoRecordingSession(
     private val context: Context,
-    private val fileStorage: FileStorage,
+    private val outputStore: CameraOutputStore,
     private val textureViewController: TexturePreviewRenderer,
     private val resources: Camera2SessionResources,
     private val sessionFactory: Camera2SessionFactory,
@@ -54,7 +51,7 @@ internal class VideoRecordingSession(
 
     private var finishingRecording = false
     private var activeRequest: VideoRecordingRequest? = null
-    private var activeReservation: PendingFile? = null
+    private var activeReservation: PendingCameraOutput? = null
     private var activeStartedAtMs = 0L
     private var ticker: Job? = null
 
@@ -76,14 +73,8 @@ internal class VideoRecordingSession(
             return failure(CameraError.PreviewUnavailable)
         }
 
-        val mime = "video/mp4"
-        val reservation = fileStorage.createPending(
-            FileTarget(
-                location = request.location,
-                path = mediaStoragePath(request.location, request.directory, request.displayName),
-                mimeType = mime,
-            ),
-        ).getOrNull() ?: return failure(CameraError.StorageUnavailable)
+        val reservation = runCatching { outputStore.create(request.displayName, "video/mp4") }
+            .getOrNull() ?: return failure(CameraError.StorageUnavailable)
 
         return try {
             activeReservation = reservation
@@ -170,17 +161,14 @@ internal class VideoRecordingSession(
                 return CameraResult.Failure(CameraError.RecordingStopFailed)
             }
 
-            val file = reservation.commit().getOrNull() ?: run {
+            val file = runCatching { reservation.commit() }.getOrNull() ?: run {
                 reservation.abort()
                 previewSession.createPreview()
                 stateMachine.recordingFailed(CameraError.RecordingStopFailed)
                 return CameraResult.Failure(CameraError.RecordingStopFailed)
             }
-            val output = CapturedMedia(
-                uri = file.uri,
-                displayName = file.path.fileName,
-                mimeType = request.metadata.mimeType ?: "video/mp4",
-                sizeBytes = file.sizeBytes,
+            val output = file.copy(
+                mimeType = request.metadata.mimeType ?: file.mimeType,
                 durationMs = durationMs,
             )
 

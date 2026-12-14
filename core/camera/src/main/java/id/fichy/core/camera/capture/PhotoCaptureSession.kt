@@ -18,7 +18,6 @@ import id.fichy.core.camera.camera2.session.PreviewSessionController
 import id.fichy.core.camera.error.toCameraError
 import id.fichy.core.camera.preview.TexturePreviewRenderer
 import id.fichy.core.camera.state.CameraStateStore
-import id.fichy.core.storage.file.FileStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,7 +26,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 
 internal class PhotoCaptureSession(
     private val context: Context,
-    private val fileStorage: FileStorage,
     private val textureViewController: TexturePreviewRenderer,
     private val resources: Camera2SessionResources,
     private val sessionFactory: Camera2SessionFactory,
@@ -53,20 +51,13 @@ internal class PhotoCaptureSession(
                 imagePipeline.setPending(
                     JpegPhotoProcessor.Params(
                         displayName = request.displayName,
-                        location = request.location,
-                        directory = request.directory,
                         maxKb = request.maxFileSizeKb,
                         cropQuad = request.cropQuad,
                         onResult = { uriResult ->
                             val cameraResult = uriResult.fold(
-                                onSuccess = { file ->
+                                onSuccess = { media ->
                                     CameraResult.Success(
-                                        CapturedMedia(
-                                            uri = file.uri,
-                                            displayName = file.path.fileName,
-                                            mimeType = request.metadata.mimeType ?: "image/jpeg",
-                                            sizeBytes = file.sizeBytes,
-                                        ),
+                                        media.copy(mimeType = request.metadata.mimeType ?: media.mimeType),
                                     )
                                 },
                                 onFailure = { error ->

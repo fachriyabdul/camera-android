@@ -10,16 +10,10 @@ import id.fichy.core.camera.api.analysis.NormalizedQuad
 import id.fichy.core.camera.api.overlay.CameraOverlayFrameProvider
 import id.fichy.core.camera.detection.PerspectiveCropper
 import id.fichy.core.camera.preview.PreviewTransformSnapshot
-import id.fichy.core.image.ImageCompressor
-import id.fichy.core.storage.file.FileStorage
-import id.fichy.core.storage.file.model.FileTarget
-import id.fichy.core.storage.file.PendingFile
-import id.fichy.core.storage.file.result.StorageException
-import id.fichy.core.storage.file.model.StorageLocation
-import id.fichy.core.storage.file.result.StorageResult
-import id.fichy.core.storage.file.model.StoredFile
-import id.fichy.core.storage.file.result.fold
-import id.fichy.core.storage.file.result.getOrThrow
+import id.fichy.core.camera.api.media.CapturedMedia
+import id.fichy.core.camera.api.storage.CameraOutputStore
+import id.fichy.core.camera.api.storage.PendingCameraOutput
+import id.fichy.core.camera.image.ImageCompressor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,7 +22,7 @@ import java.nio.ByteBuffer
 
 internal class JpegPhotoProcessor(
     private val context: Context,
-    private val fileStorage: FileStorage,
+    private val outputStore: CameraOutputStore,
     private val overlayFrameProvider: CameraOverlayFrameProvider?,
     private val previewTransformProvider: () -> PreviewTransformSnapshot?,
     private val rotationProvider: () -> Int,
@@ -36,11 +30,9 @@ internal class JpegPhotoProcessor(
 ) {
     data class Params(
         val displayName: String,
-        val location: StorageLocation,
-        val directory: String?,
         val maxKb: Long?,
         val cropQuad: NormalizedQuad?,
-        val onResult: (Result<StoredFile>) -> Unit,
+        val onResult: (Result<CapturedMedia>) -> Unit,
     )
 
     @Volatile
@@ -64,7 +56,7 @@ internal class JpegPhotoProcessor(
             return
         }
         pending = null
-        var pending: PendingFile? = null
+        var pending: PendingCameraOutput? = null
         try {
             val bmp = withContext(Dispatchers.IO) { image.toBitmapAndClose() } ?: error("Decode failed")
             val m = Matrix().apply {
@@ -90,13 +82,7 @@ internal class JpegPhotoProcessor(
                     ?.let { rect -> safeCrop(transformed, rect) ?: transformed }
                 ?: transformed
 
-            val writePending = fileStorage.createPending(
-                FileTarget(
-                    location = params.location,
-                    path = mediaStoragePath(params.location, params.directory, params.displayName),
-                    mimeType = "image/jpeg",
-                ),
-            ).getOrThrow()
+            val writePending = outputStore.create(params.displayName, "image/jpeg")
             pending = writePending
             ImageCompressor.compressToUri(
                 context = context,
@@ -105,7 +91,7 @@ internal class JpegPhotoProcessor(
                 quality = 95,
                 maxSizeKb = params.maxKb,
             ).fold(
-                onSuccess = { params.onResult(writePending.commit().toResult()) },
+                onSuccess = { params.onResult(runCatching { writePending.commit() }.onFailure { writePending.abort() }) },
                 onFailure = { error ->
                     writePending.abort()
                     params.onResult(Result.failure(IOException("Compression error: ${error.message}", error)))
@@ -118,11 +104,6 @@ internal class JpegPhotoProcessor(
         }
     }
 }
-private fun StorageResult<StoredFile>.toResult(): Result<StoredFile> = fold(
-    onSuccess = { Result.success(it) },
-    onFailure = { Result.failure(StorageException(it)) },
-)
-
 private fun Image.toBitmapAndClose(): Bitmap? {
     val buf: ByteBuffer = planes[0].buffer
     val bytes = ByteArray(buf.remaining())

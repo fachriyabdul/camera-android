@@ -28,7 +28,7 @@ import id.fichy.core.camera.error.toCameraError
 import id.fichy.core.camera.sizing.CameraStreamSizeSelector
 import id.fichy.core.camera.sizing.toOutputAspectRatio
 import id.fichy.core.camera.state.CameraStateStore
-import id.fichy.core.storage.file.FileStorage
+import id.fichy.core.camera.api.storage.CameraOutputStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -40,7 +40,7 @@ import kotlinx.coroutines.withContext
 
 internal class Camera2Engine(
     private val context: Context,
-    private val fileStorage: FileStorage,
+    private val outputStore: CameraOutputStore,
 ) : CameraEngine {
 
     private val executionContext = CameraThreadContext(context)
@@ -380,7 +380,7 @@ internal class Camera2Engine(
 
         return Camera2EngineGraph(
             context = context,
-            fileStorage = fileStorage,
+            outputStore = outputStore,
             previewSurface = surface,
             executionContext = executionContext,
             stateStore = stateMachine,

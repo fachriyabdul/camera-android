@@ -13,7 +13,7 @@ import id.fichy.core.camera.concurrency.CameraThreadContext
 import id.fichy.core.camera.preview.TexturePreviewRenderer
 import id.fichy.core.camera.recording.VideoRecordingSession
 import id.fichy.core.camera.state.CameraStateStore
-import id.fichy.core.storage.file.FileStorage
+import id.fichy.core.camera.api.storage.CameraOutputStore
 
 import android.content.Context
 import android.hardware.camera2.CameraManager
@@ -26,7 +26,7 @@ import id.fichy.core.camera.recording.MediaRecorderController
 
 internal class Camera2EngineGraph(
     context: Context,
-    fileStorage: FileStorage,
+    outputStore: CameraOutputStore,
     previewSurface: CameraPreviewSurface,
     executionContext: CameraThreadContext,
     stateStore: CameraStateStore,
@@ -62,7 +62,7 @@ internal class Camera2EngineGraph(
     )
     private val imagePipeline = JpegPhotoProcessor(
         context = context,
-        fileStorage = fileStorage,
+        outputStore = outputStore,
         overlayFrameProvider = previewSurface.overlayFrameProvider
             ?: previewSurface.overlayFrame?.let {
                 viewOverlayFrameProvider(previewSurface.textureView, it)
@@ -82,7 +82,6 @@ internal class Camera2EngineGraph(
     )
     val photoCapture = PhotoCaptureSession(
         context = context,
-        fileStorage = fileStorage,
         textureViewController = textureViewController,
         resources = resources,
         sessionFactory = sessionFactory,
@@ -95,7 +94,7 @@ internal class Camera2EngineGraph(
     )
     val recordingCoordinator = VideoRecordingSession(
         context = context,
-        fileStorage = fileStorage,
+        outputStore = outputStore,
         textureViewController = textureViewController,
         resources = resources,
         sessionFactory = sessionFactory,

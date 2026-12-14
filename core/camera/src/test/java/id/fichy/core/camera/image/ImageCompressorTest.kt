@@ -1,4 +1,4 @@
-package id.fichy.core.image
+package id.fichy.core.camera.image
 
 import android.graphics.Bitmap
 import android.net.Uri

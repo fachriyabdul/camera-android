@@ -1,4 +1,4 @@
-package id.fichy.core.image
+package id.fichy.core.camera.image
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -6,7 +6,7 @@ import android.net.Uri
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
-object ImageCompressor {
+internal object ImageCompressor {
 
     fun compressToUri(
         context: Context,

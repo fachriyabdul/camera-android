@@ -31,7 +31,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import id.fichy.core.camera.api.config.CameraConfig
 import id.fichy.core.camera.api.engine.CameraEngine
 import id.fichy.core.camera.api.engine.CameraEngineFactory
-import id.fichy.core.storage.file.FileStorage
+import id.fichy.core.camera.api.storage.CacheDirOutputStore
+import id.fichy.core.camera.api.storage.CameraOutputStore
 import id.fichy.core.camera.api.engine.CameraPreviewSurface
 import id.fichy.core.camera.api.result.CameraError
 import id.fichy.core.camera.api.result.CameraResult
@@ -53,12 +54,12 @@ sealed interface CameraPreviewStatus {
 
 @Composable
 fun rememberCameraEngine(
-    fileStorage: FileStorage,
-    factory: (Context, FileStorage) -> CameraEngine = CameraEngineFactory::create,
+    outputStore: CameraOutputStore? = null,
+    factory: (Context, CameraOutputStore) -> CameraEngine = CameraEngineFactory::create,
 ): CameraEngine {
     val context = LocalContext.current
-    val engine = remember(context, fileStorage, factory) {
-        factory(context, fileStorage)
+    val engine = remember(context, outputStore, factory) {
+        factory(context, outputStore ?: CacheDirOutputStore(context))
     }
 
     DisposableEffect(engine) {
