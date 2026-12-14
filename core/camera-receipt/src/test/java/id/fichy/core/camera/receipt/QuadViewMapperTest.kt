@@ -1,4 +1,4 @@
-package id.fichy.core.camera.ui
+package id.fichy.core.camera.receipt
 
 import androidx.compose.ui.geometry.Offset
 import id.fichy.core.camera.api.analysis.NormalizedPoint

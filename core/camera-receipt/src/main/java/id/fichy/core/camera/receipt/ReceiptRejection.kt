@@ -1,4 +1,4 @@
-package id.fichy.core.camera.detection
+package id.fichy.core.camera.receipt
 
 enum class ReceiptRejection {
     None,

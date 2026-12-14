@@ -9,7 +9,6 @@ import android.util.Size
 import android.view.Surface
 import id.fichy.core.camera.api.analysis.LumaFrame
 import id.fichy.core.camera.detection.LumaDownscaler
-import id.fichy.core.camera.detection.ReceiptDetectionConfig
 
 internal class AnalysisFrameSource(
     size: Size,
@@ -51,7 +50,7 @@ internal class AnalysisFrameSource(
                 width = image.width,
                 height = image.height,
                 rotationDegrees = rotationProvider(),
-                targetLongEdge = ReceiptDetectionConfig.ANALYSIS_LONG_EDGE,
+                targetLongEdge = ANALYSIS_LONG_EDGE,
                 timestampMillis = now,
                 previewAspect = previewAspectProvider(),
             )
@@ -63,6 +62,7 @@ internal class AnalysisFrameSource(
     }
 
     private companion object {
+        const val ANALYSIS_LONG_EDGE = 240
         const val MAX_IMAGES = 3
         const val MIN_INTERVAL_MILLIS = 80L
     }
