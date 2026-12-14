@@ -67,7 +67,7 @@ internal class JpegPhotoProcessor(
         pending = null
         var pending: PendingCameraOutput? = null
         try {
-            val bmp = withContext(Dispatchers.IO) { image.toBitmapAndClose() } ?: error("Decode failed")
+            val bmp = withContext(Dispatchers.IO) { decodeJpeg(image.readBytesAndClose()) } ?: error("Decode failed")
             val m = Matrix().apply {
                 postRotate(rotationProvider().toFloat())
                 if (isFrontProvider()) postScale(-1f, 1f, bmp.width / 2f, bmp.height / 2f)
@@ -113,13 +113,29 @@ internal class JpegPhotoProcessor(
         }
     }
 }
-private fun Image.toBitmapAndClose(): Bitmap? {
+private fun Image.readBytesAndClose(): ByteArray {
     val buf: ByteBuffer = planes[0].buffer
     val bytes = ByteArray(buf.remaining())
     buf.get(bytes)
     close()
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    return bytes
 }
+
+// Full-resolution decode can run out of memory on low-end devices: retry at half, then quarter size.
+private fun decodeJpeg(bytes: ByteArray): Bitmap? {
+    var sample = 1
+    while (sample <= MAX_SAMPLE_SIZE) {
+        try {
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        } catch (_: OutOfMemoryError) {
+            sample *= 2
+        }
+    }
+    return null
+}
+
+private const val MAX_SAMPLE_SIZE = 4
 
 private fun safeCrop(src: Bitmap, r: ImageCropRect): Bitmap? {
     val l = r.left.coerceIn(0, src.width - 1)

@@ -61,11 +61,7 @@ internal class PhotoCaptureSession(
                         cropQuad = request.cropQuad,
                         onResult = { uriResult ->
                             val cameraResult = uriResult.fold(
-                                onSuccess = { media ->
-                                    CameraResult.Success(
-                                        media.copy(mimeType = request.metadata.mimeType ?: media.mimeType),
-                                    )
-                                },
+                                onSuccess = { media -> CameraResult.Success(media) },
                                 onFailure = { error ->
                                     CameraResult.Failure(error.toCameraError(CameraError.FileWriteFailed))
                                 },

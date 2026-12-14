@@ -3,7 +3,9 @@ package id.fichy.camera.core.api.media
 import android.net.Uri
 
 data class CaptureMetadata(
+    @Deprecated("Ignored. The file name is the displayName of the request.")
     val displayName: String? = null,
+    @Deprecated("Ignored. The mime type always describes the encoded file.")
     val mimeType: String? = null,
 )
 

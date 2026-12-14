@@ -75,5 +75,6 @@ interface CameraEngine {
 
     suspend fun cancelRecording(): CameraResult<Unit>
 
+    /** Releases the camera, its threads and every reference to the context and views. The engine is unusable afterwards. */
     suspend fun release(): CameraResult<Unit>
 }

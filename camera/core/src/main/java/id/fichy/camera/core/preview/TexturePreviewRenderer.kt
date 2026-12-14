@@ -30,6 +30,9 @@ internal class TexturePreviewRenderer(
 
     private var activeListener: TextureView.SurfaceTextureListener? = null
 
+    // The host app's own listener, kept working while ours is installed and restored afterwards.
+    private var delegateListener: TextureView.SurfaceTextureListener? = null
+
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun awaitAvailable() {
         withContext(Dispatchers.Main.immediate) {
@@ -40,6 +43,7 @@ internal class TexturePreviewRenderer(
                         width: Int,
                         height: Int,
                     ) {
+                        delegateListener?.onSurfaceTextureAvailable(surface, width, height)
                         if (textureView.isReady && cont.isActive) {
                             cont.resume(Unit) { _, _, _ -> }
                         }
@@ -50,6 +54,7 @@ internal class TexturePreviewRenderer(
                         width: Int,
                         height: Int,
                     ) {
+                        delegateListener?.onSurfaceTextureSizeChanged(surface, width, height)
                         applyTransform()
                         if (textureView.isReady && cont.isActive) {
                             cont.resume(Unit) { _, _, _ -> }
@@ -58,10 +63,11 @@ internal class TexturePreviewRenderer(
 
                     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
                         onTextureDestroyed()
-                        return true
+                        return delegateListener?.onSurfaceTextureDestroyed(surface) ?: true
                     }
 
                     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+                        delegateListener?.onSurfaceTextureUpdated(surface)
                     }
                 }
                 setActiveListener(listener)
@@ -174,13 +180,16 @@ internal class TexturePreviewRenderer(
     }
 
     private fun setActiveListener(listener: TextureView.SurfaceTextureListener) {
+        val current = textureView.surfaceTextureListener
+        if (current !== activeListener) delegateListener = current
         activeListener = listener
         textureView.surfaceTextureListener = listener
     }
 
     private fun clearListener(listener: TextureView.SurfaceTextureListener?) {
         if (listener != null && textureView.surfaceTextureListener === listener) {
-            textureView.surfaceTextureListener = null
+            textureView.surfaceTextureListener = delegateListener
+            delegateListener = null
         }
         if (activeListener === listener) {
             activeListener = null

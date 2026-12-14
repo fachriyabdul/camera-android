@@ -164,10 +164,7 @@ internal class VideoRecordingSession(
                 stateMachine.recordingFailed(CameraError.RecordingStopFailed)
                 return CameraResult.Failure(CameraError.RecordingStopFailed)
             }
-            val output = file.copy(
-                mimeType = request.metadata.mimeType ?: file.mimeType,
-                durationMs = durationMs,
-            )
+            val output = file.copy(durationMs = durationMs)
 
             previewSession.createPreview()
             stateMachine.recordingSaved(output, reason)

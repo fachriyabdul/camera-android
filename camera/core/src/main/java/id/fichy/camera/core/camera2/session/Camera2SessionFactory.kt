@@ -11,6 +11,7 @@ import android.os.Handler
 import android.view.Surface
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -25,7 +26,7 @@ internal class Camera2SessionFactory(
     suspend fun openDevice(
         id: String,
         onLost: () -> Unit = {},
-    ): CameraDevice = suspendCancellableCoroutine { cont ->
+    ): CameraDevice = withTimeoutOrNull(TIMEOUT_MS) { suspendCancellableCoroutine<CameraDevice> { cont ->
         val opened = AtomicBoolean(false)
         cameraManager.openCamera(
             id,
@@ -62,14 +63,14 @@ internal class Camera2SessionFactory(
             },
             backgroundHandler,
         )
-    }
+    } } ?: throw IllegalStateException("Camera open timed out")
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Suppress("DEPRECATION")
     suspend fun createSession(
         device: CameraDevice,
         targets: List<Surface>,
-    ): CameraCaptureSession = suspendCancellableCoroutine { cont ->
+    ): CameraCaptureSession = withTimeoutOrNull(TIMEOUT_MS) { suspendCancellableCoroutine<CameraCaptureSession> { cont ->
         val callback = object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(session: CameraCaptureSession) {
                 if (cont.isActive) {
@@ -99,5 +100,10 @@ internal class Camera2SessionFactory(
         } else {
             device.createCaptureSession(targets, callback, backgroundHandler)
         }
+    } } ?: throw IllegalStateException("Session configuration timed out")
+
+    private companion object {
+        // A callback that never fires would otherwise hold the engine mutex forever.
+        const val TIMEOUT_MS = 10_000L
     }
 }
