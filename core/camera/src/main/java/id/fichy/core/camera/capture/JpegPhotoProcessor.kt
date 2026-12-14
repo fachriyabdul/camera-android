@@ -64,7 +64,8 @@ internal class JpegPhotoProcessor(
                 if (isFrontProvider()) postScale(-1f, 1f, bmp.width / 2f, bmp.height / 2f)
             }
             val transformed = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true).also {
-                bmp.recycle()
+                // createBitmap returns the source itself when the matrix is identity.
+                if (it !== bmp) bmp.recycle()
             }
 
             val finalBitmap = params.cropQuad

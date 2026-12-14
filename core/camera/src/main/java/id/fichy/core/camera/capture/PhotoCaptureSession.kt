@@ -21,6 +21,12 @@ import id.fichy.core.camera.state.CameraStateStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import android.hardware.camera2.CaptureFailure
+import android.hardware.camera2.CaptureRequest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 
@@ -47,7 +53,7 @@ internal class PhotoCaptureSession(
         val result = try {
             val reader = newStillReader()
             val photoSession = createPhotoSession(device, reader)
-            suspendCancellableCoroutine<CameraResult<CapturedMedia>> { cont ->
+            withTimeout(CAPTURE_TIMEOUT_MS) { suspendCancellableCoroutine<CameraResult<CapturedMedia>> { cont ->
                 imagePipeline.setPending(
                     JpegPhotoProcessor.Params(
                         displayName = request.displayName,
@@ -79,19 +85,37 @@ internal class PhotoCaptureSession(
                         zoomRatio = resources.zoomRatio,
                     )
                     photoSession.stopRepeating()
-                    photoSession.capture(captureRequest.build(), null, backgroundHandler)
+                    photoSession.capture(
+                        captureRequest.build(),
+                        object : CameraCaptureSession.CaptureCallback() {
+                            override fun onCaptureFailed(
+                                session: CameraCaptureSession,
+                                request: CaptureRequest,
+                                failure: CaptureFailure,
+                            ) {
+                                if (cont.isActive) {
+                                    cont.resume(CameraResult.Failure(CameraError.CaptureFailed)) { _, _, _ -> }
+                                }
+                            }
+                        },
+                        backgroundHandler,
+                    )
                 } catch (t: Throwable) {
                     if (cont.isActive) {
                         cont.resume(CameraResult.Failure(t.toCameraError(CameraError.CaptureFailed))) { _, _, _ -> }
                     }
                 }
-            }
+            } }
+        } catch (t: TimeoutCancellationException) {
+            CameraResult.Failure(CameraError.CaptureFailed)
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
             CameraResult.Failure(t.toCameraError(CameraError.CaptureFailed))
         } finally {
-            previewSession.createPreview()
-            closeStillReader()
+            withContext(NonCancellable) {
+                previewSession.createPreview()
+                closeStillReader()
+            }
         }
         when (result) {
             is CameraResult.Success -> stateMachine.photoCaptured(result.data)
@@ -137,6 +161,10 @@ internal class PhotoCaptureSession(
         }.also { reader ->
             resources.imageReader = reader
         }
+    }
+
+    private companion object {
+        const val CAPTURE_TIMEOUT_MS = 15_000L
     }
 
     private fun closeStillReader() {

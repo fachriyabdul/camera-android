@@ -84,10 +84,20 @@ internal class TexturePreviewRenderer(
         }
     }
 
+    private var cachedSurface: Surface? = null
+    private var cachedTexture: SurfaceTexture? = null
+
+    // One Surface per SurfaceTexture; a new one per call leaked a native handle on every zoom/session rebuild.
+    @Synchronized
     fun surface(previewSize: Size): Surface? {
         val surfaceTexture = textureView.surfaceTexture ?: return null
         surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
-        return Surface(surfaceTexture)
+        if (cachedTexture !== surfaceTexture || cachedSurface?.isValid != true) {
+            cachedSurface?.release()
+            cachedSurface = Surface(surfaceTexture)
+            cachedTexture = surfaceTexture
+        }
+        return cachedSurface
     }
 
     fun viewAspect(): Float {
