@@ -1,6 +1,6 @@
 plugins {
-    alias(libs.plugins.fichy.presentation)
-    alias(libs.plugins.fichy.test.toolkit)
+    alias(libs.plugins.fichy.library)
+    alias(libs.plugins.fichy.compose)
 }
 
 android {
@@ -8,11 +8,11 @@ android {
 }
 
 dependencies {
-    implementation(project(":core:storage"))
-    implementation(project(":core:image"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.lifecycle.runtime.ktx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.robolectric)
 }

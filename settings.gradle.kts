@@ -1,4 +1,5 @@
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google {
             content {
@@ -24,4 +25,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "camera"
 include(":app")
+include(":core:camera")
  

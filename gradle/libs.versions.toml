@@ -268,18 +268,5 @@ firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "
 
 koin-compiler = { id = "io.insert-koin.compiler.plugin", version.ref = "koin-plugin" }
 
-fichy-application = { id = "id.fichy.buildlogic.api.application" }
 fichy-library = { id = "id.fichy.buildlogic.api.library" }
-fichy-presentation = { id = "id.fichy.buildlogic.api.presentation" }
 fichy-compose = { id = "id.fichy.buildlogic.compose" }
-fichy-ktor = { id = "id.fichy.buildlogic.ktor" }
-fichy-koin = { id = "id.fichy.buildlogic.koin" }
-fichy-navigation = { id = "id.fichy.buildlogic.navigation" }
-fichy-serialization = { id = "id.fichy.buildlogic.serialization" }
-fichy-datastore-protobuf = { id = "id.fichy.buildlogic.datastore.protobuf" }
-fichy-datastore-preferences = { id = "id.fichy.buildlogic.datastore.preferences" }
-fichy-release-signing = { id = "id.fichy.buildlogic.release.signing" }
-fichy-test-unit = { id = "id.fichy.buildlogic.test.unit" }
-fichy-test-instrumented = { id = "id.fichy.buildlogic.test.instrumented" }
-fichy-test-compose = { id = "id.fichy.buildlogic.test.compose" }
-fichy-test-toolkit = { id = "id.fichy.buildlogic.test.toolkit" }
