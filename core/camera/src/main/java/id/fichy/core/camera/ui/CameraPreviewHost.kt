@@ -7,6 +7,9 @@ import android.view.TextureView
 import android.view.ViewGroup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxScope
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +47,8 @@ import id.fichy.core.camera.sizing.toPreviewDisplayRatio
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
 sealed interface CameraPreviewStatus {
@@ -82,6 +89,7 @@ fun CameraPreviewHost(
     config: CameraConfig = CameraConfig(),
     modifier: Modifier = Modifier,
     autoRequestPermission: Boolean = true,
+    pinchToZoom: Boolean = true,
     overlayFrameState: CameraOverlayFrameState? = null,
     onPreviewStatusChanged: (CameraPreviewStatus) -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
@@ -92,6 +100,13 @@ fun CameraPreviewHost(
     val latestOverlayFrameState by rememberUpdatedState(overlayFrameState)
     val latestOnPreviewStatusChanged by rememberUpdatedState(onPreviewStatusChanged)
     var textureView by remember { mutableStateOf<TextureView?>(null) }
+    val engineState by engine.state.collectAsState()
+    val latestEngineState by rememberUpdatedState(engineState)
+    // Conflated so a fast pinch never queues one setZoom per touch event behind the engine mutex.
+    val zoomTarget = remember(engine) { MutableSharedFlow<Float>(replay = 0, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST) }
+    LaunchedEffect(engine) {
+        zoomTarget.collect { engine.setZoom(it) }
+    }
     var permissionGranted by remember(context) {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -126,7 +141,27 @@ fun CameraPreviewHost(
 
     // An explicit previewAspectRatio is shown as that ratio, centered; null fills the whole host.
     val previewRatio = config.streamConfig.previewAspectRatio?.toPreviewDisplayRatio()
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier.pointerInput(pinchToZoom) {
+            if (!pinchToZoom) return@pointerInput
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                var zoom = latestEngineState.zoomRatio
+                do {
+                    val event = awaitPointerEvent()
+                    if (event.changes.size >= 2) {
+                        val change = event.calculateZoom()
+                        if (change != 1f) {
+                            zoom = (zoom * change).coerceIn(1f, latestEngineState.maxZoomRatio.coerceAtLeast(1f))
+                            zoomTarget.tryEmit(zoom)
+                            event.changes.forEach { it.consume() }
+                        }
+                    }
+                } while (event.changes.any { it.pressed })
+            }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
         Box(modifier = if (previewRatio != null) Modifier.aspectRatio(previewRatio) else Modifier.fillMaxSize()) {
         AndroidView(
             modifier = Modifier

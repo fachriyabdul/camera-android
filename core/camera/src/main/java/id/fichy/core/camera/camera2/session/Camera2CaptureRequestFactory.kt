@@ -46,6 +46,7 @@ internal object Camera2CaptureRequestFactory {
         previewSurface: Surface,
         recorderSurface: Surface,
         characteristics: CameraCharacteristics?,
+        zoomRatio: Float = CameraZoomCalculator.MIN_RATIO,
     ): CaptureRequest.Builder =
         repeating(
             device = device,
@@ -56,6 +57,7 @@ internal object Camera2CaptureRequestFactory {
             ),
             afMode = CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO,
             characteristics = characteristics,
+            zoomRatio = zoomRatio,
         )
 
     private fun repeating(

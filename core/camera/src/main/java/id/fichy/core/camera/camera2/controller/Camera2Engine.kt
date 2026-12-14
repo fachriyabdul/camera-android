@@ -145,6 +145,7 @@ internal class Camera2Engine(
                                 availableLenses = graph.lensRegistry.availableLenses(),
                                 resolvedStreamSizes = graph.resources.resolvedStreamSizes(),
                                 maxZoomRatio = graph.resources.maxZoomRatio,
+                                zoomRatio = graph.resources.zoomRatio,
                             )
                             CameraResult.Success(Unit)
                         }
@@ -248,10 +249,13 @@ internal class Camera2Engine(
             withContext(executionContext.dispatcher) {
                 val graph = activeGraph
                     ?: return@withContext CameraResult.Failure(CameraError.CameraUnavailable)
-                if (stateMachine.state.value.status != CameraEngineStatus.Previewing) {
+                val status = stateMachine.state.value.status
+                if (status != CameraEngineStatus.Previewing && status != CameraEngineStatus.Recording) {
                     return@withContext CameraResult.Failure(CameraError.PreviewUnavailable)
                 }
-                graph.previewSession.applyZoom(ratio)
+                graph.previewSession.applyZoom(ratio).also { result ->
+                    if (result is CameraResult.Success) stateMachine.zoomChanged(graph.resources.zoomRatio)
+                }
             }
         }
 

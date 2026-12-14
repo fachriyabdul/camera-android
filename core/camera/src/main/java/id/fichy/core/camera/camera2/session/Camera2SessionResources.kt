@@ -4,6 +4,7 @@ import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraDevice
 import android.media.ImageReader
 import android.util.Size
+import android.view.Surface
 import id.fichy.core.camera.api.config.CameraResolutionSize
 import id.fichy.core.camera.api.config.CameraResolvedStreamSizes
 import id.fichy.core.camera.recording.MediaRecorderController
@@ -20,6 +21,8 @@ internal class Camera2SessionResources(
     var videoSize: Size? = null
     var analysisSize: Size? = null
     var analysisSource: AnalysisFrameSource? = null
+    // Non-null only while a recording session is open; zoom must then keep feeding the recorder.
+    var recorderSurface: Surface? = null
     var zoomRatio: Float = CameraZoomCalculator.MIN_RATIO
     var maxZoomRatio: Float = CameraZoomCalculator.MIN_RATIO
 
@@ -31,6 +34,7 @@ internal class Camera2SessionResources(
     fun closeSession() {
         runCatching { session?.close() }
         session = null
+        recorderSurface = null
     }
 
     fun closeAll() {

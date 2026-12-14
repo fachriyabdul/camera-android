@@ -100,6 +100,7 @@ internal class CameraStateStore {
         availableLenses: Set<CameraLens>,
         resolvedStreamSizes: CameraResolvedStreamSizes = CameraResolvedStreamSizes(),
         maxZoomRatio: Float = 1f,
+        zoomRatio: Float = 1f,
     ) {
         _state.update { current ->
             current.copy(
@@ -109,10 +110,15 @@ internal class CameraStateStore {
                 streamConfig = config.streamConfig,
                 resolvedStreamSizes = resolvedStreamSizes,
                 maxZoomRatio = maxZoomRatio,
+                zoomRatio = zoomRatio,
                 recording = null,
                 error = null,
             )
         }
+    }
+
+    fun zoomChanged(ratio: Float) {
+        _state.update { current -> current.copy(zoomRatio = ratio) }
     }
 
     fun paused() {

@@ -105,6 +105,7 @@ internal class VideoRecordingSession(
                 previewSurface = previewSurface,
                 recorderSurface = recorderSurface,
                 characteristics = characteristicsProvider(),
+                zoomRatio = resources.zoomRatio,
             )
             resources.session = sessionFactory.createSession(
                 device = device,
@@ -113,6 +114,7 @@ internal class VideoRecordingSession(
                     recorder = recorderSurface,
                 ),
             )
+            resources.recorderSurface = recorderSurface
             resources.session?.setRepeatingRequest(captureRequest.build(), null, backgroundHandler)
             videoPipeline.startRecording()
 

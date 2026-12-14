@@ -9,6 +9,7 @@ data class CameraEngineState(
     val availableLenses: Set<CameraLens> = emptySet(),
     val streamConfig: CameraStreamConfig = CameraStreamConfig(),
     val resolvedStreamSizes: CameraResolvedStreamSizes = CameraResolvedStreamSizes(),
+    val zoomRatio: Float = 1f,
     val maxZoomRatio: Float = 1f,
     val recording: RecordingProgress? = null,
     val actionInProgress: Boolean = false,

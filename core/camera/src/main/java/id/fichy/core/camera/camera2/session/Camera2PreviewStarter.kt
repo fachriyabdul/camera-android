@@ -92,6 +92,7 @@ internal class Camera2PreviewStarter(
                         availableLenses = lensRegistry.availableLenses(),
                         resolvedStreamSizes = resources.resolvedStreamSizes(),
                         maxZoomRatio = resources.maxZoomRatio,
+                        zoomRatio = resources.zoomRatio,
                     )
                     CameraResult.Success(Unit)
                 }

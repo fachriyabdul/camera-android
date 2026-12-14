@@ -79,13 +79,24 @@ internal class PreviewSessionController(
 
         return try {
             resources.zoomRatio = CameraZoomCalculator.clamp(ratio, resources.maxZoomRatio)
-            val captureRequest = Camera2CaptureRequestFactory.preview(
-                device = device,
-                previewSurface = previewSurface,
-                characteristics = characteristicsProvider(),
-                analysisSurface = resources.analysisSource?.surface,
-                zoomRatio = resources.zoomRatio,
-            )
+            val recorderSurface = resources.recorderSurface
+            val captureRequest = if (recorderSurface != null) {
+                Camera2CaptureRequestFactory.recording(
+                    device = device,
+                    previewSurface = previewSurface,
+                    recorderSurface = recorderSurface,
+                    characteristics = characteristicsProvider(),
+                    zoomRatio = resources.zoomRatio,
+                )
+            } else {
+                Camera2CaptureRequestFactory.preview(
+                    device = device,
+                    previewSurface = previewSurface,
+                    characteristics = characteristicsProvider(),
+                    analysisSurface = resources.analysisSource?.surface,
+                    zoomRatio = resources.zoomRatio,
+                )
+            }
             session.setRepeatingRequest(captureRequest.build(), null, backgroundHandler)
             CameraResult.Success(Unit)
         } catch (t: Throwable) {
