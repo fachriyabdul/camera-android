@@ -1,0 +1,235 @@
+package id.fichy.camera.samples
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import id.fichy.core.camera.api.config.CameraAspectRatio
+import id.fichy.core.camera.api.config.CameraConfig
+import id.fichy.core.camera.api.config.CameraResolutionPreference
+import id.fichy.core.camera.api.config.CameraResolutionPreset
+import id.fichy.core.camera.api.config.PreviewScaleMode
+import id.fichy.core.camera.api.config.RecordingAudioMode
+import id.fichy.core.camera.api.media.PhotoCaptureRequest
+import id.fichy.core.camera.api.media.VideoRecordingRequest
+import id.fichy.core.camera.api.result.CameraResult
+import id.fichy.core.camera.api.state.CameraEvent
+import id.fichy.core.camera.api.state.CameraLens
+import id.fichy.core.camera.ui.CameraPreviewHost
+import id.fichy.core.camera.ui.rememberCameraEngine
+import kotlinx.coroutines.launch
+
+private val aspectOptions = listOf<Pair<String, CameraAspectRatio?>>(
+    "Auto" to null,
+    "3:4" to CameraAspectRatio.Ratio3x4,
+    "9:16" to CameraAspectRatio.Ratio9x16,
+)
+
+private val resolutionOptions = listOf<Pair<String, CameraResolutionPreference>>(
+    "Auto" to CameraResolutionPreference.Auto,
+    "Lowest" to CameraResolutionPreference.Lowest,
+    "720p" to CameraResolutionPreference.Preset(CameraResolutionPreset.Hd720),
+    "1080p" to CameraResolutionPreference.Preset(CameraResolutionPreset.Fhd1080),
+    "4K" to CameraResolutionPreference.Preset(CameraResolutionPreset.Uhd4K),
+    "Highest" to CameraResolutionPreference.Highest,
+)
+
+/** One screen that exposes every [CameraConfig] option and drives capture/recording. */
+@Composable
+fun CameraConfigScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val engine = rememberCameraEngine()
+    val state by engine.state.collectAsState()
+
+    var config by remember { mutableStateOf(CameraConfig()) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var message by remember { mutableStateOf("Siap") }
+
+    val audioPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        config = config.copy(audioMode = if (granted) RecordingAudioMode.Enabled else RecordingAudioMode.Disabled)
+    }
+
+    LaunchedEffect(engine) {
+        engine.events.collect { event ->
+            message = when (event) {
+                is CameraEvent.PhotoCaptured -> "Foto: ${event.output.uri.path} (${event.output.sizeBytes} B)"
+                is CameraEvent.RecordingSaved -> "Video: ${event.output.uri.path} (${event.output.durationMs} ms)"
+                CameraEvent.RecordingCanceled -> "Rekaman dibatalkan"
+                is CameraEvent.Failure -> "Gagal: ${event.error}"
+            }
+        }
+    }
+
+    fun <T> CameraResult<T>.report(label: String) {
+        if (this is CameraResult.Failure) message = "$label gagal: $error"
+    }
+
+    Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        CameraPreviewHost(
+            engine = engine,
+            config = config,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(message, style = MaterialTheme.typography.bodySmall)
+            Text("Status: ${state.status}", style = MaterialTheme.typography.labelSmall)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = state.canCapturePhoto,
+                    onClick = {
+                        scope.launch {
+                            engine.capturePhoto(PhotoCaptureRequest("photo_${System.currentTimeMillis()}.jpg"))
+                                .report("Foto")
+                        }
+                    },
+                ) { Text("Foto") }
+                Button(
+                    enabled = state.canStartRecording || state.canStopRecording,
+                    onClick = {
+                        scope.launch {
+                            if (state.isRecording) {
+                                engine.stopRecording().report("Stop")
+                            } else {
+                                engine.startRecording(
+                                    VideoRecordingRequest("video_${System.currentTimeMillis()}.mp4"),
+                                ).report("Rekam")
+                            }
+                        }
+                    },
+                ) { Text(if (state.isRecording) "Stop" else "Rekam") }
+            }
+
+            if (state.maxZoomRatio > 1f) {
+                Text("Zoom ${"%.1f".format(zoom)}x", style = MaterialTheme.typography.labelMedium)
+                Slider(
+                    value = zoom,
+                    onValueChange = { zoom = it },
+                    onValueChangeFinished = { scope.launch { engine.setZoom(zoom).report("Zoom") } },
+                    valueRange = 1f..state.maxZoomRatio,
+                )
+            }
+
+            Option("Lensa") {
+                listOf("Back" to CameraLens.Back, "Front" to CameraLens.Front).forEach { (label, lens) ->
+                    Chip(label, config.lens == lens) { config = config.copy(lens = lens) }
+                }
+            }
+            Option("Skala preview") {
+                PreviewScaleMode.entries.forEach { mode ->
+                    Chip(mode.name, config.streamConfig.previewScaleMode == mode) {
+                        config = config.copy(streamConfig = config.streamConfig.copy(previewScaleMode = mode))
+                    }
+                }
+            }
+            Option("Aspect ratio") {
+                aspectOptions.forEach { (label, ratio) ->
+                    Chip(label, config.streamConfig.photoAspectRatio == ratio) {
+                        config = config.copy(
+                            streamConfig = config.streamConfig.copy(
+                                previewAspectRatio = ratio,
+                                photoAspectRatio = ratio,
+                                videoAspectRatio = ratio,
+                            ),
+                        )
+                    }
+                }
+            }
+            Option("Resolusi foto") {
+                resolutionOptions.forEach { (label, pref) ->
+                    Chip(label, config.streamConfig.photoResolution == pref) {
+                        config = config.copy(streamConfig = config.streamConfig.copy(photoResolution = pref))
+                    }
+                }
+            }
+            Option("Resolusi video") {
+                resolutionOptions.forEach { (label, pref) ->
+                    Chip(label, config.streamConfig.videoResolution == pref) {
+                        config = config.copy(streamConfig = config.streamConfig.copy(videoResolution = pref))
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Switch(
+                    checked = config.audioMode == RecordingAudioMode.Enabled,
+                    onCheckedChange = { on ->
+                        val granted = ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        when {
+                            !on -> config = config.copy(audioMode = RecordingAudioMode.Disabled)
+                            granted -> config = config.copy(audioMode = RecordingAudioMode.Enabled)
+                            else -> audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                )
+                Text("Audio video")
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Switch(
+                    checked = config.frameAnalysis,
+                    onCheckedChange = { config = config.copy(frameAnalysis = it) },
+                )
+                Text("Frame analysis (lensa belakang)")
+            }
+        }
+    }
+}
+
+@Composable
+private fun Option(title: String, chips: @Composable () -> Unit) {
+    Column {
+        Text(title, style = MaterialTheme.typography.labelMedium)
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) { chips() }
+    }
+}
+
+@Composable
+private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
+}
