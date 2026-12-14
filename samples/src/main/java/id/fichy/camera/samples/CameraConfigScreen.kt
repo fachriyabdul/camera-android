@@ -53,6 +53,8 @@ import id.fichy.core.camera.api.state.CameraEvent
 import id.fichy.core.camera.api.state.CameraLens
 import id.fichy.core.camera.ui.CameraPreviewHost
 import id.fichy.core.camera.ui.rememberCameraEngine
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
 // null preview ratio = match the view, i.e. full screen.
@@ -96,6 +98,8 @@ fun CameraConfigScreen() {
         config = config.copy(audioMode = if (granted) RecordingAudioMode.Enabled else RecordingAudioMode.Disabled)
     }
 
+    LaunchedEffect(state.zoomRatio) { zoom = state.zoomRatio }
+
     LaunchedEffect(engine) {
         engine.events.collect { event ->
             message = when (event) {
@@ -109,6 +113,14 @@ fun CameraConfigScreen() {
 
     fun <T> CameraResult<T>.report(label: String) {
         if (this is CameraResult.Failure) message = "$label gagal: $error"
+    }
+
+    // Conflated: dragging emits faster than the engine applies, only the latest value matters.
+    val zoomRequests = remember {
+        MutableSharedFlow<Float>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    }
+    LaunchedEffect(engine) {
+        zoomRequests.collect { engine.setZoom(it).report("Zoom") }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -167,8 +179,10 @@ fun CameraConfigScreen() {
                 Text("Zoom ${"%.1f".format(zoom)}x", style = MaterialTheme.typography.labelMedium)
                 Slider(
                     value = zoom,
-                    onValueChange = { zoom = it },
-                    onValueChangeFinished = { scope.launch { engine.setZoom(zoom).report("Zoom") } },
+                    onValueChange = {
+                        zoom = it
+                        zoomRequests.tryEmit(it)
+                    },
                     valueRange = 1f..state.maxZoomRatio,
                 )
             }
