@@ -1,5 +1,8 @@
 # Fichy Camera
 
+[![Maven Central](https://img.shields.io/maven-central/v/id.fichy.camera/camera-core)](https://central.sonatype.com/artifact/id.fichy.camera/camera-core)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
 A Camera2-based camera library for Android with a Compose-first API: preview, photo, video, zoom, frame analysis and receipt detection.
 
 > **Status: 0.x.** The API may still change between releases. Camera flows (preview, capture, recording) are verified manually on devices; only the pure logic (sizing, zoom math, detection, storage) has unit tests.
