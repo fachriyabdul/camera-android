@@ -15,4 +15,7 @@ data class CapturedMedia(
     val mimeType: String? = null,
     val sizeBytes: Long? = null,
     val durationMs: Long? = null,
+
+    val visibleRegion: NormalizedRect? = null,
 )
+

@@ -402,7 +402,6 @@ internal class Camera2Engine(
         return graph
     }
 
-    // Limit reached inside MediaRecorder: stop through the gate so it cannot race a user command.
     private fun handleRecordingLimit(graph: Camera2EngineGraph, reason: RecordingStopReason) {
         executionContext.scope.launch {
             operationGate.run {
@@ -416,7 +415,6 @@ internal class Camera2Engine(
         }
     }
 
-    // Camera taken by another app, unplugged or hit a fatal error after it had opened.
     private fun handleDeviceLost(graph: Camera2EngineGraph) {
         executionContext.scope.launch {
             operationGate.run {
@@ -474,3 +472,4 @@ internal class Camera2Engine(
         return CameraResult.Failure(error)
     }
 }
+

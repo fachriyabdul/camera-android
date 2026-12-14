@@ -1,6 +1,5 @@
 package id.fichy.camera.receipt
 
-// Thresholds are tuned for the engine's analysis frames (long edge 240 px).
 object ReceiptDetectionConfig {
     const val MIN_AREA_FRACTION = 0.25f
     const val MIN_CONTRAST = 40
@@ -15,3 +14,4 @@ object ReceiptDetectionConfig {
     const val SMOOTHING_WEIGHT = 0.5f
     const val NO_DETECTION_HINT_MILLIS = 8_000L
 }
+

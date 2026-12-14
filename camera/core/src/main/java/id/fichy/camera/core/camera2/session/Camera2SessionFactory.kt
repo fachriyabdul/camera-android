@@ -103,7 +103,8 @@ internal class Camera2SessionFactory(
     } } ?: throw IllegalStateException("Session configuration timed out")
 
     private companion object {
-        // A callback that never fires would otherwise hold the engine mutex forever.
+
         const val TIMEOUT_MS = 10_000L
     }
 }
+

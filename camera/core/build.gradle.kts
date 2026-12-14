@@ -20,6 +20,7 @@ dependencies {
 
 mavenPublishing {
     publishToMavenCentral()
-    // Central rejects unsigned artifacts; local publishing works without a key.
+
     if (providers.gradleProperty("signingInMemoryKey").isPresent) signAllPublications()
 }
+

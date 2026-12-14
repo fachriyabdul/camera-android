@@ -9,12 +9,13 @@ android {
 }
 
 dependencies {
-    // Public signatures expose LumaFrame / NormalizedQuad from :camera:core.
+
     api(project(":camera:core"))
 }
 
 mavenPublishing {
     publishToMavenCentral()
-    // Central rejects unsigned artifacts; local publishing works without a key.
+
     if (providers.gradleProperty("signingInMemoryKey").isPresent) signAllPublications()
 }
+

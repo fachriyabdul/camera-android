@@ -8,18 +8,21 @@ import android.os.SystemClock
 import android.util.Size
 import android.view.Surface
 import id.fichy.camera.core.api.analysis.LumaFrame
+import id.fichy.camera.core.api.config.AnalysisFormat
+import id.fichy.camera.core.api.config.FrameAnalysisConfig
 import id.fichy.camera.core.detection.LumaDownscaler
 
 internal class AnalysisFrameSource(
     size: Size,
+    private val config: FrameAnalysisConfig,
     private val rotationProvider: () -> Int,
     private val previewAspectProvider: () -> Float?,
     private val onFrame: (LumaFrame) -> Unit,
-    private val minIntervalMillis: Long = MIN_INTERVAL_MILLIS,
 ) {
     private val thread = HandlerThread("CamAnalysis").apply { start() }
     private val handler = Handler(thread.looper)
     private val reader: ImageReader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, MAX_IMAGES)
+    private val minIntervalMillis = 1000L / config.maxFps
     private var lastFrameMillis = 0L
 
     val surface: Surface
@@ -42,15 +45,22 @@ internal class AnalysisFrameSource(
             if (now - lastFrameMillis < minIntervalMillis) return
             lastFrameMillis = now
 
-            val plane = image.planes[0]
-            val frame = LumaDownscaler.uprightLuma(
-                plane = plane.buffer,
-                rowStride = plane.rowStride,
-                pixelStride = plane.pixelStride,
+            val luma = image.planes[0]
+            val withColor = config.format == AnalysisFormat.Rgb
+            val chromaU = if (withColor) image.planes[1] else null
+            val chromaV = if (withColor) image.planes[2] else null
+            val frame = LumaDownscaler.upright(
+                plane = luma.buffer,
+                rowStride = luma.rowStride,
+                pixelStride = luma.pixelStride,
+                chromaU = chromaU?.buffer,
+                chromaV = chromaV?.buffer,
+                chromaRowStride = chromaU?.rowStride ?: 0,
+                chromaPixelStride = chromaU?.pixelStride ?: 0,
                 width = image.width,
                 height = image.height,
                 rotationDegrees = rotationProvider(),
-                targetLongEdge = ANALYSIS_LONG_EDGE,
+                targetLongEdge = config.targetLongEdge,
                 timestampMillis = now,
                 previewAspect = previewAspectProvider(),
             )
@@ -62,8 +72,6 @@ internal class AnalysisFrameSource(
     }
 
     private companion object {
-        const val ANALYSIS_LONG_EDGE = 240
         const val MAX_IMAGES = 3
-        const val MIN_INTERVAL_MILLIS = 80L
     }
 }

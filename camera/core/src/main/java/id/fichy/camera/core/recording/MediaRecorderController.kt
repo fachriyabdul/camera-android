@@ -17,6 +17,9 @@ internal class MediaRecorderController(
     private var lastUri: Uri? = null
     private var outputFileDescriptor: ParcelFileDescriptor? = null
 
+    var orientationHint: Int = 0
+        private set
+
     fun prepareRecorder(
         outputUri: Uri,
         size: Size,
@@ -51,7 +54,8 @@ internal class MediaRecorderController(
         if (audioEnabled) {
             mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
         }
-        mr.setOrientationHint(orientationHintProvider())
+        orientationHint = orientationHintProvider()
+        mr.setOrientationHint(orientationHint)
         maxDurationMs?.takeIf { it > 0 }?.let {
             mr.setMaxDuration(it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
         }
@@ -108,3 +112,4 @@ internal class MediaRecorderController(
         mediaRecorder = null
     }
 }
+

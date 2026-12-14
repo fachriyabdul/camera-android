@@ -6,7 +6,6 @@ import id.fichy.camera.core.api.media.CapturedMedia
 import java.io.File
 import java.io.IOException
 
-/** Default store: writes into `<cacheDir>/<directoryName>`. */
 class CacheDirOutputStore(
     context: Context,
     directoryName: String = "camera",
@@ -42,3 +41,4 @@ class CacheDirOutputStore(
         }
     }
 }
+

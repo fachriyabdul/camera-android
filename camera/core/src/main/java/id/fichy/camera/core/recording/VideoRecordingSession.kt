@@ -6,6 +6,10 @@ import android.hardware.camera2.CameraCharacteristics
 import android.os.Handler
 import android.os.SystemClock
 import id.fichy.camera.core.api.config.CameraConfig
+import id.fichy.camera.core.api.config.CropMode
+import id.fichy.camera.core.api.config.PreviewScaleMode
+import id.fichy.camera.core.sizing.toPreviewDisplayRatio
+import id.fichy.camera.core.api.media.NormalizedRect
 import id.fichy.camera.core.api.config.RecordingAudioMode
 import id.fichy.camera.core.api.media.CapturedMedia
 import id.fichy.camera.core.api.media.RecordingBitrate
@@ -52,6 +56,7 @@ internal class VideoRecordingSession(
 
     private var activeRequest: VideoRecordingRequest? = null
     private var activeReservation: PendingCameraOutput? = null
+    private var activeVisibleRegion: NormalizedRect? = null
     private var activeStartedAtMs = 0L
     private var ticker: Job? = null
 
@@ -92,6 +97,20 @@ internal class VideoRecordingSession(
                 audioEnabled = audioEnabled,
                 onLimitReached = onLimitReached,
             )
+
+            val stream = config.streamConfig
+            activeVisibleRegion = if (stream.videoAspectRatio == null || stream.cropMode == CropMode.ToPreview) {
+                VideoVisibleRegion.compute(
+                    videoWidth = size.width,
+                    videoHeight = size.height,
+                    rotationDegrees = videoPipeline.orientationHint,
+                    viewAspect = textureViewController.viewAspect()
+                        .takeIf { stream.previewScaleMode == PreviewScaleMode.Cover },
+                    targetAspect = stream.videoAspectRatio?.toPreviewDisplayRatio(),
+                )
+            } else {
+                null
+            }
 
             val device = resources.cameraDevice ?: error("No camera")
             val previewSurface = textureViewController.surface(resources.previewSize) ?: error("No SurfaceTexture")
@@ -144,9 +163,11 @@ internal class VideoRecordingSession(
 
         val request = activeRequest
         val reservation = activeReservation
+        val visibleRegion = activeVisibleRegion
         val durationMs = elapsedDurationMs()
         activeRequest = null
         activeReservation = null
+        activeVisibleRegion = null
         activeStartedAtMs = 0L
 
         try {
@@ -164,7 +185,7 @@ internal class VideoRecordingSession(
                 stateMachine.recordingFailed(CameraError.RecordingStopFailed)
                 return CameraResult.Failure(CameraError.RecordingStopFailed)
             }
-            val output = file.copy(durationMs = durationMs)
+            val output = file.copy(durationMs = durationMs, visibleRegion = visibleRegion)
 
             previewSession.createPreview()
             stateMachine.recordingSaved(output, reason)

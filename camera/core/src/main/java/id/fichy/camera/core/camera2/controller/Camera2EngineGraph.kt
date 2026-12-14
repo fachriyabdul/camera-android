@@ -21,7 +21,10 @@ import id.fichy.camera.core.api.state.CameraLens
 import id.fichy.camera.core.api.state.RecordingStopReason
 import id.fichy.camera.core.api.config.CameraConfig
 import id.fichy.camera.core.api.engine.CameraPreviewSurface
+import id.fichy.camera.core.api.config.CropMode
 import id.fichy.camera.core.capture.JpegPhotoProcessor
+import id.fichy.camera.core.capture.PreviewCrop
+import id.fichy.camera.core.sizing.toPreviewDisplayRatio
 import id.fichy.camera.core.capture.viewOverlayFrameProvider
 import id.fichy.camera.core.recording.MediaRecorderController
 
@@ -73,7 +76,15 @@ internal class Camera2EngineGraph(
         previewTransformProvider = { textureViewController.currentTransformSnapshot() },
         rotationProvider = { orientation.jpegOrientation() },
         isFrontProvider = { cameraConfigProvider().lens == CameraLens.Front },
-        cropToPreviewProvider = { cameraConfigProvider().streamConfig.photoAspectRatio == null },
+        previewCropProvider = {
+            val stream = cameraConfigProvider().streamConfig
+            val ratio = stream.photoAspectRatio
+            when {
+                ratio == null -> PreviewCrop(null)
+                stream.cropMode == CropMode.ToPreview -> PreviewCrop(ratio.toPreviewDisplayRatio())
+                else -> null
+            }
+        },
     )
 
     val previewSession = PreviewSessionController(
@@ -120,9 +131,10 @@ internal class Camera2EngineGraph(
         previewSession = previewSession,
         stateMachine = stateMachine,
         onDeviceLost = onDeviceLost,
-        analysisSourceFactory = { size ->
+        analysisSourceFactory = { size, analysis ->
             AnalysisFrameSource(
                 size = size,
+                config = analysis,
                 rotationProvider = { orientation.jpegOrientation() },
                 previewAspectProvider = {
                     textureViewController.currentTransformSnapshot()

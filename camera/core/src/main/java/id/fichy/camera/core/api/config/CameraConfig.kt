@@ -5,7 +5,7 @@ data class CameraConfig(
     val lens: CameraLens = CameraLens.Back,
     val streamConfig: CameraStreamConfig = CameraStreamConfig(),
     val audioMode: RecordingAudioMode = RecordingAudioMode.Disabled,
-    val frameAnalysis: Boolean = false,
+    val analysis: FrameAnalysisConfig? = null,
 )
 
 enum class RecordingAudioMode {
@@ -25,4 +25,10 @@ data class CameraStreamConfig(
     val previewScaleMode: PreviewScaleMode = PreviewScaleMode.Cover,
     val photoResolution: CameraResolutionPreference = CameraResolutionPreference.Auto,
     val videoResolution: CameraResolutionPreference = CameraResolutionPreference.Auto,
+    val cropMode: CropMode = CropMode.None,
 )
+
+enum class CropMode {
+    None,
+    ToPreview,
+}

@@ -3,6 +3,8 @@ package id.fichy.camera.core.camera2.session
 import android.Manifest
 import android.hardware.camera2.CameraCharacteristics
 import android.util.Size
+import id.fichy.camera.core.api.config.CropMode
+import id.fichy.camera.core.api.config.FrameAnalysisConfig
 import id.fichy.camera.core.api.state.CameraLens
 import id.fichy.camera.core.sizing.CameraStreamSizeSelector
 import id.fichy.camera.core.api.config.CameraConfig
@@ -30,7 +32,7 @@ internal class Camera2PreviewStarter(
     private val sessionFactory: Camera2SessionFactory,
     private val previewSession: PreviewSessionController,
     private val stateMachine: CameraStateStore,
-    private val analysisSourceFactory: (Size) -> AnalysisFrameSource,
+    private val analysisSourceFactory: (Size, FrameAnalysisConfig) -> AnalysisFrameSource,
     private val onDeviceLost: () -> Unit,
 ) {
     suspend fun open(config: CameraConfig): CameraResult<Unit> {
@@ -59,27 +61,33 @@ internal class Camera2PreviewStarter(
                     ?: textureViewController.viewAspect(),
                 displayRotation = textureViewController.displayRotation(),
             )
-            val analysisEnabled = config.frameAnalysis && config.lens == CameraLens.Back
+            val previewOutputAspect = CameraStreamSizeSelector.outputAspectRatio(resources.previewSize)
+            val analysis = config.analysis?.takeIf { config.lens == CameraLens.Back }
+            val analysisEnabled = analysis != null
             resources.photoSize = selectPhotoSize(
                 map = map,
                 preferredAspect = if (analysisEnabled) {
-                    CameraStreamSizeSelector.outputAspectRatio(resources.previewSize)
+                    previewOutputAspect
                 } else {
-                    config.streamConfig.photoAspectRatio?.toOutputAspectRatio()
-                        ?: CameraStreamSizeSelector.outputAspectRatio(resources.previewSize)
+                    config.streamConfig.photoAspectRatio
+                        ?.takeIf { config.streamConfig.cropMode == CropMode.None }
+                        ?.toOutputAspectRatio()
+                        ?: previewOutputAspect
                 },
                 preference = config.streamConfig.photoResolution,
             )
-            if (analysisEnabled) {
-                CameraStreamSizeSelector.selectAnalysisSize(map, resources.previewSize)?.let { size ->
-                    resources.analysisSource = runCatching { analysisSourceFactory(size) }.getOrNull()
+            if (analysis != null) {
+                CameraStreamSizeSelector.selectAnalysisSize(map, resources.previewSize, analysis.targetLongEdge)?.let { size ->
+                    resources.analysisSource = runCatching { analysisSourceFactory(size, analysis) }.getOrNull()
                     resources.analysisSize = size.takeIf { resources.analysisSource != null }
                 }
             }
             resources.videoSize = selectVideoSize(
                 map = map,
-                preferredAspect = config.streamConfig.videoAspectRatio?.toOutputAspectRatio()
-                    ?: CameraStreamSizeSelector.outputAspectRatio(resources.previewSize),
+                preferredAspect = config.streamConfig.videoAspectRatio
+                    ?.takeIf { config.streamConfig.cropMode == CropMode.None }
+                    ?.toOutputAspectRatio()
+                    ?: previewOutputAspect,
                 preference = config.streamConfig.videoResolution,
             )
 

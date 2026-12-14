@@ -21,6 +21,8 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.ByteBuffer
 
+internal data class PreviewCrop(val aspect: Float?)
+
 internal class JpegPhotoProcessor(
     private val context: Context,
     private val outputStore: CameraOutputStore,
@@ -28,13 +30,12 @@ internal class JpegPhotoProcessor(
     private val previewTransformProvider: () -> PreviewTransformSnapshot?,
     private val rotationProvider: () -> Int,
     private val isFrontProvider: () -> Boolean,
-    // True when the photo has no aspect ratio of its own: crop it to what the preview shows.
-    private val cropToPreviewProvider: () -> Boolean = { false },
+    private val previewCropProvider: () -> PreviewCrop? = { null },
 ) {
-    private fun fullViewFrame(): CameraOverlayFrame? {
-        if (!cropToPreviewProvider()) return null
-        val t = previewTransformProvider() ?: return null
-        return CameraOverlayFrame(0f, 0f, t.viewWidth.toFloat(), t.viewHeight.toFloat())
+    private fun previewFrame(): CameraOverlayFrame? {
+        val crop = previewCropProvider() ?: return null
+        val transform = previewTransformProvider() ?: return null
+        return previewCropFrame(transform, crop.aspect)
     }
 
     data class Params(
@@ -73,13 +74,12 @@ internal class JpegPhotoProcessor(
                 if (isFrontProvider()) postScale(-1f, 1f, bmp.width / 2f, bmp.height / 2f)
             }
             val transformed = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true).also {
-                // createBitmap returns the source itself when the matrix is identity.
                 if (it !== bmp) bmp.recycle()
             }
 
             val finalBitmap = params.cropQuad
                 ?.let { quad -> PerspectiveCropper.crop(transformed, quad) ?: transformed }
-                ?: (overlayFrameProvider?.currentFrame() ?: fullViewFrame())
+                ?: (overlayFrameProvider?.currentFrame() ?: previewFrame())
                     ?.let { frame ->
                         mapOverlayFrameToImageCrop(
                             overlayFrame = frame,
@@ -121,7 +121,6 @@ private fun Image.readBytesAndClose(): ByteArray {
     return bytes
 }
 
-// Full-resolution decode can run out of memory on low-end devices: retry at half, then quarter size.
 private fun decodeJpeg(bytes: ByteArray): Bitmap? {
     var sample = 1
     while (sample <= MAX_SAMPLE_SIZE) {
@@ -145,3 +144,4 @@ private fun safeCrop(src: Bitmap, r: ImageCropRect): Bitmap? {
     if (w <= 0 || h <= 0) return null
     return Bitmap.createBitmap(src, l, t, w, h)
 }
+

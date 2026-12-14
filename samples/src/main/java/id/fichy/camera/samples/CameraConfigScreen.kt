@@ -44,6 +44,9 @@ import id.fichy.camera.core.api.config.CameraAspectRatio
 import id.fichy.camera.core.api.config.CameraConfig
 import id.fichy.camera.core.api.config.CameraResolutionPreference
 import id.fichy.camera.core.api.config.CameraResolutionPreset
+import id.fichy.camera.core.api.config.AnalysisFormat
+import id.fichy.camera.core.api.config.CropMode
+import id.fichy.camera.core.api.config.FrameAnalysisConfig
 import id.fichy.camera.core.api.config.PreviewScaleMode
 import id.fichy.camera.core.api.config.RecordingAudioMode
 import id.fichy.camera.core.api.media.PhotoCaptureRequest
@@ -57,7 +60,6 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
-// null preview ratio = match the view, i.e. full screen.
 private val previewOptions = listOf<Pair<String, CameraAspectRatio?>>(
     "Full Screen" to null,
     "3:4" to CameraAspectRatio.Ratio3x4,
@@ -79,18 +81,23 @@ private val resolutionOptions = listOf<Pair<String, CameraResolutionPreference>>
     "Highest" to CameraResolutionPreference.Highest,
 )
 
-/** One screen that exposes every [CameraConfig] option and drives capture/recording. */
 @Composable
-fun CameraConfigScreen() {
+fun CameraConfigScreen(
+    initialConfig: CameraConfig,
+    onConfigChange: (CameraConfig) -> Unit,
+    onOpenGallery: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val engine = rememberCameraEngine()
     val state by engine.state.collectAsState()
 
-    var config by remember { mutableStateOf(CameraConfig()) }
+    var config by remember { mutableStateOf(initialConfig) }
+    LaunchedEffect(config) { onConfigChange(config) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var showPanel by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf("Siap") }
+    var analysisInfo by remember { mutableStateOf("Analisis: menunggu frame") }
 
     val audioPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -99,6 +106,13 @@ fun CameraConfigScreen() {
     }
 
     LaunchedEffect(state.zoomRatio) { zoom = state.zoomRatio }
+
+    LaunchedEffect(engine) {
+        engine.analysisFrames.collect { frame ->
+            val kind = if (frame.argb != null) "Rgb" else "Luma"
+            analysisInfo = "Analisis: ${frame.width}x${frame.height} $kind"
+        }
+    }
 
     LaunchedEffect(engine) {
         engine.events.collect { event ->
@@ -115,7 +129,6 @@ fun CameraConfigScreen() {
         if (this is CameraResult.Failure) message = "$label gagal: $error"
     }
 
-    // Conflated: dragging emits faster than the engine applies, only the latest value matters.
     val zoomRequests = remember {
         MutableSharedFlow<Float>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     }
@@ -173,6 +186,7 @@ fun CameraConfigScreen() {
                         }
                     },
                 ) { Text(if (state.isRecording) "Stop" else "Rekam") }
+                Button(enabled = !state.isRecording, onClick = onOpenGallery) { Text("Galeri") }
             }
 
             if (state.maxZoomRatio > 1f) {
@@ -215,6 +229,13 @@ fun CameraConfigScreen() {
                     }
                 }
             }
+            Option("Mode crop") {
+                CropMode.entries.forEach { mode ->
+                    Chip(mode.name, config.streamConfig.cropMode == mode) {
+                        config = config.copy(streamConfig = config.streamConfig.copy(cropMode = mode))
+                    }
+                }
+            }
             Option("Resolusi foto") {
                 resolutionOptions.forEach { (label, pref) ->
                     Chip(label, config.streamConfig.photoResolution == pref) {
@@ -247,10 +268,27 @@ fun CameraConfigScreen() {
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Switch(
-                    checked = config.frameAnalysis,
-                    onCheckedChange = { config = config.copy(frameAnalysis = it) },
+                    checked = config.analysis != null,
+                    onCheckedChange = { config = config.copy(analysis = if (it) FrameAnalysisConfig() else null) },
                 )
                 Text("Frame analysis (lensa belakang)")
+            }
+            config.analysis?.let { analysis ->
+                Option("Sisi terpanjang analisis") {
+                    listOf(240, 480, 720, 1280).forEach { edge ->
+                        Chip("$edge px", analysis.targetLongEdge == edge) {
+                            config = config.copy(analysis = analysis.copy(targetLongEdge = edge))
+                        }
+                    }
+                }
+                Option("Format analisis") {
+                    AnalysisFormat.entries.forEach { format ->
+                        Chip(format.name, analysis.format == format) {
+                            config = config.copy(analysis = analysis.copy(format = format))
+                        }
+                    }
+                }
+                Text(analysisInfo, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -271,3 +309,4 @@ private fun Option(title: String, chips: @Composable () -> Unit) {
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
 }
+

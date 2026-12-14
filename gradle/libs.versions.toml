@@ -26,7 +26,6 @@ androidx-runtime = { group = "androidx.compose.runtime", name = "runtime" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 
-# Gradle plugins used by build-logic
 android-gradle-plugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
 compose-gradle-plugin = { group = "org.jetbrains.kotlin", name = "compose-compiler-gradle-plugin", version.ref = "kotlin" }
 kotlin-gradle-plugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -39,3 +38,4 @@ maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "mavenPubli
 
 fichy-library = { id = "id.fichy.buildlogic.api.library" }
 fichy-compose = { id = "id.fichy.buildlogic.compose" }
+

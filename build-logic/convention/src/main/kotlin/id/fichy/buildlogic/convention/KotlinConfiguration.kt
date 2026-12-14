@@ -25,7 +25,6 @@ internal fun Project.configureDefaultBuildConfiguration() {
     }
 }
 
-// No core library desugaring: a published library must not force it on its consumers.
 internal fun Project.configureCompileOptions() {
     android {
         compileOptions.apply {
@@ -34,3 +33,4 @@ internal fun Project.configureCompileOptions() {
         }
     }
 }
+

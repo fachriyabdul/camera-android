@@ -1,4 +1,3 @@
-# Build output
 build/
 .gradle/
 .kotlin/
@@ -10,15 +9,13 @@ captures/
 *.ap_
 *.hprof
 
-# Local machine config and secrets
 local.properties
 *.jks
 *.keystore
 
-# IDE (per-developer)
 .idea/
 *.iml
 
-# OS
 .DS_Store
 Thumbs.db
+

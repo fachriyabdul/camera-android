@@ -3,9 +3,9 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- Not required: the library must not hide the host app from camera-less devices. -->
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
 
 </manifest>
+

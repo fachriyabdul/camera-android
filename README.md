@@ -80,10 +80,11 @@ LaunchedEffect(engine) {
 |---|---|
 | `lens` | `CameraLens.Back` or `CameraLens.Front` |
 | `audioMode` | `RecordingAudioMode.Enabled` records audio (needs `RECORD_AUDIO`) |
-| `frameAnalysis` | Emits downscaled luma frames on `engine.analysisFrames` (back lens only) |
+| `analysis` | `null` = off. A `FrameAnalysisConfig(targetLongEdge = 240, maxFps = 12, format = Luma)` emits upright, downscaled frames on `engine.analysisFrames` (back lens only). `format = Rgb` also fills `frame.argb` (ARGB ints, usable with `Bitmap.createBitmap`) |
 | `streamConfig.previewAspectRatio` | `null` = full screen. `3:4`, `9:16` or `Custom` shows the preview in that ratio, centered |
 | `streamConfig.photoAspectRatio` | `null` = follow the preview: the photo is cropped to what the preview shows. Otherwise a fixed ratio |
 | `streamConfig.videoAspectRatio` | `null` = closest available size to the preview. Video is not cropped |
+| `streamConfig.cropMode` | With an explicit photo or video ratio: `None` = the sensor's own frame at that ratio (wider than the preview), `ToPreview` = the ratio cut out of what the preview shows. Ignored when the ratio is `null` |
 | `streamConfig.previewScaleMode` | `Cover` fills the preview area, `Fit` shows the whole frame |
 | `streamConfig.photoResolution` / `videoResolution` | `Auto`, `Lowest`, `Highest` or a `Preset` such as `Fhd1080` |
 
@@ -135,7 +136,7 @@ interface PendingCameraOutput {
 val detector = ReceiptQuadDetector()
 val tracker = QuadStabilityTracker()
 
-// CameraConfig(frameAnalysis = true)
+// CameraConfig(analysis = FrameAnalysisConfig())
 engine.analysisFrames.collect { frame ->
     val quad = detector.detect(frame)
     when (val lock = tracker.update(quad, frame.timestampMillis)) {
@@ -152,7 +153,7 @@ engine.analysisFrames.collect { frame ->
 
 ## Sample app
 
-`samples/` is a single-screen app that exposes every option above. Run it with `./gradlew :samples:installDebug`.
+`samples/` is a small app that exposes every option above on one screen and has a gallery for the captured photos and videos. Run it with `./gradlew :samples:installDebug`.
 
 ## Building
 

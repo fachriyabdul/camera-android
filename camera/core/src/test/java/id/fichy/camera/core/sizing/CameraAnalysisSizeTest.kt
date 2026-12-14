@@ -36,6 +36,20 @@ class CameraAnalysisSizeTest {
     }
 
     @Test
+    fun largerTargetPicksASourceWithEnoughResolution() {
+        val selected = CameraStreamSizeSelector.selectAnalysisCandidate(choices, 16f / 9f, targetLongEdge = 1200)
+
+        assertEquals(CameraSizeCandidate(1280, 720), selected)
+    }
+
+    @Test
+    fun targetBeyondEveryChoiceFallsBackToTheLargest() {
+        val selected = CameraStreamSizeSelector.selectAnalysisCandidate(choices, 16f / 9f, targetLongEdge = 4000)
+
+        assertEquals(CameraSizeCandidate(1920, 1080), selected)
+    }
+
+    @Test
     fun usesSmallestMatchingSizeWhenAllAreTooLarge() {
         val large = listOf(CameraSizeCandidate(1920, 1080), CameraSizeCandidate(1280, 720))
 

@@ -30,7 +30,6 @@ internal class TexturePreviewRenderer(
 
     private var activeListener: TextureView.SurfaceTextureListener? = null
 
-    // The host app's own listener, kept working while ours is installed and restored afterwards.
     private var delegateListener: TextureView.SurfaceTextureListener? = null
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -93,7 +92,6 @@ internal class TexturePreviewRenderer(
     private var cachedSurface: Surface? = null
     private var cachedTexture: SurfaceTexture? = null
 
-    // One Surface per SurfaceTexture; a new one per call leaked a native handle on every zoom/session rebuild.
     @Synchronized
     fun surface(previewSize: Size): Surface? {
         val surfaceTexture = textureView.surfaceTexture ?: return null
@@ -199,3 +197,4 @@ internal class TexturePreviewRenderer(
     private val TextureView.isReady: Boolean
         get() = isAvailable && width > 0 && height > 0
 }
+

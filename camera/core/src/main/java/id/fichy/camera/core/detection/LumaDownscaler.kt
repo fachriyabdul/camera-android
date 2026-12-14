@@ -15,6 +15,36 @@ internal object LumaDownscaler {
         targetLongEdge: Int,
         timestampMillis: Long,
         previewAspect: Float? = null,
+    ): LumaFrame = upright(
+        plane = plane,
+        rowStride = rowStride,
+        pixelStride = pixelStride,
+        chromaU = null,
+        chromaV = null,
+        chromaRowStride = 0,
+        chromaPixelStride = 0,
+        width = width,
+        height = height,
+        rotationDegrees = rotationDegrees,
+        targetLongEdge = targetLongEdge,
+        timestampMillis = timestampMillis,
+        previewAspect = previewAspect,
+    )
+
+    fun upright(
+        plane: ByteBuffer,
+        rowStride: Int,
+        pixelStride: Int,
+        chromaU: ByteBuffer?,
+        chromaV: ByteBuffer?,
+        chromaRowStride: Int,
+        chromaPixelStride: Int,
+        width: Int,
+        height: Int,
+        rotationDegrees: Int,
+        targetLongEdge: Int,
+        timestampMillis: Long,
+        previewAspect: Float? = null,
     ): LumaFrame {
         val rotation = ((rotationDegrees % 360) + 360) % 360
         val swapped = rotation == 90 || rotation == 270
@@ -24,6 +54,8 @@ internal object LumaDownscaler {
         val outWidth = maxOf(1, (uprightWidth * scale).toInt())
         val outHeight = maxOf(1, (uprightHeight * scale).toInt())
         val output = ByteArray(outWidth * outHeight)
+        val withColor = chromaU != null && chromaV != null
+        val argb = if (withColor) IntArray(outWidth * outHeight) else null
 
         for (oy in 0 until outHeight) {
             val uy = ((oy + 0.5f) / outHeight * uprightHeight).toInt().coerceIn(0, uprightHeight - 1)
@@ -52,7 +84,17 @@ internal object LumaDownscaler {
                         sy = uy
                     }
                 }
-                output[oy * outWidth + ox] = plane.get(sy * rowStride + sx * pixelStride)
+                val luma = plane.get(sy * rowStride + sx * pixelStride)
+                val index = oy * outWidth + ox
+                output[index] = luma
+                if (argb != null && chromaU != null && chromaV != null) {
+                    val chromaIndex = (sy shr 1) * chromaRowStride + (sx shr 1) * chromaPixelStride
+                    argb[index] = toArgb(
+                        y = luma.toInt() and 0xFF,
+                        u = (chromaU.get(chromaIndex).toInt() and 0xFF) - 128,
+                        v = (chromaV.get(chromaIndex).toInt() and 0xFF) - 128,
+                    )
+                }
             }
         }
 
@@ -62,6 +104,14 @@ internal object LumaDownscaler {
             luma = output,
             timestampMillis = timestampMillis,
             previewAspect = previewAspect ?: (uprightWidth.toFloat() / uprightHeight),
+            argb = argb,
         )
+    }
+
+    private fun toArgb(y: Int, u: Int, v: Int): Int {
+        val r = (y + ((359 * v) shr 8)).coerceIn(0, 255)
+        val g = (y - ((88 * u + 183 * v) shr 8)).coerceIn(0, 255)
+        val b = (y + ((454 * u) shr 8)).coerceIn(0, 255)
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
     }
 }

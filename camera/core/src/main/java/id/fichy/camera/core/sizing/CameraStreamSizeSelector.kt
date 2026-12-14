@@ -127,12 +127,13 @@ internal object CameraStreamSizeSelector {
             )
     }
 
-    fun selectAnalysisSize(map: StreamConfigurationMap, previewSize: Size): Size? {
+    fun selectAnalysisSize(map: StreamConfigurationMap, previewSize: Size, targetLongEdge: Int): Size? {
         val choices = map.getOutputSizes(ImageFormat.YUV_420_888)?.toList().orEmpty()
         if (choices.isEmpty()) return null
         val selected = selectAnalysisCandidate(
             choices = choices.map { it.toCandidate() },
             previewAspect = outputAspectRatio(previewSize),
+            targetLongEdge = targetLongEdge,
         )
         return choices.firstOrNull { it.width == selected.width && it.height == selected.height }
     }
@@ -140,6 +141,7 @@ internal object CameraStreamSizeSelector {
     fun selectAnalysisCandidate(
         choices: List<CameraSizeCandidate>,
         previewAspect: Float,
+        targetLongEdge: Int = MIN_ANALYSIS_SOURCE_LONG_EDGE,
     ): CameraSizeCandidate {
         require(choices.isNotEmpty()) { "choices must not be empty" }
         val matching = choices.filter { abs(outputAspectRatio(it) - previewAspect) <= OUTPUT_ASPECT_TOLERANCE }
@@ -147,8 +149,9 @@ internal object CameraStreamSizeSelector {
             val closest = choices.minOf { abs(outputAspectRatio(it) - previewAspect) }
             choices.filter { abs(outputAspectRatio(it) - previewAspect) == closest }
         }
-        val affordable = pool.filter { it.area <= MAX_ANALYSIS_AREA }
-        return affordable.maxByOrNull { it.area } ?: pool.minBy { it.area }
+        val neededLongEdge = max(MIN_ANALYSIS_SOURCE_LONG_EDGE, targetLongEdge)
+        val enough = pool.filter { max(it.width, it.height) >= neededLongEdge }
+        return enough.minByOrNull { it.area } ?: pool.maxBy { it.area }
     }
 
     fun selectVideoSize(
@@ -298,5 +301,5 @@ internal object CameraStreamSizeSelector {
         CameraSizeCandidate(width = width, height = height)
 
     private const val OUTPUT_ASPECT_TOLERANCE = 0.03f
-    private const val MAX_ANALYSIS_AREA = 640L * 480L
+    private const val MIN_ANALYSIS_SOURCE_LONG_EDGE = 640
 }

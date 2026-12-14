@@ -102,7 +102,7 @@ fun CameraPreviewHost(
     var textureView by remember { mutableStateOf<TextureView?>(null) }
     val engineState by engine.state.collectAsState()
     val latestEngineState by rememberUpdatedState(engineState)
-    // Conflated so a fast pinch never queues one setZoom per touch event behind the engine mutex.
+
     val zoomTarget = remember(engine) { MutableSharedFlow<Float>(replay = 0, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST) }
     LaunchedEffect(engine) {
         zoomTarget.collect { engine.setZoom(it) }
@@ -139,7 +139,6 @@ fun CameraPreviewHost(
         }
     }
 
-    // An explicit previewAspectRatio is shown as that ratio, centered; null fills the whole host.
     val previewRatio = config.streamConfig.previewAspectRatio?.toPreviewDisplayRatio()
     Box(
         modifier = modifier.pointerInput(pinchToZoom) {
@@ -233,3 +232,4 @@ fun CameraPreviewHost(
         }
     }
 }
+

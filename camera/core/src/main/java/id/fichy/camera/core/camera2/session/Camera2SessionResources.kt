@@ -21,7 +21,7 @@ internal class Camera2SessionResources(
     var videoSize: Size? = null
     var analysisSize: Size? = null
     var analysisSource: AnalysisFrameSource? = null
-    // Non-null only while a recording session is open; zoom must then keep feeding the recorder.
+
     var recorderSurface: Surface? = null
     var zoomRatio: Float = CameraZoomCalculator.MIN_RATIO
     var maxZoomRatio: Float = CameraZoomCalculator.MIN_RATIO
@@ -67,3 +67,4 @@ internal class Camera2SessionResources(
             null
         }
 }
+
