@@ -1,0 +1,192 @@
+package id.fichy.core.camera.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.view.TextureView
+import android.view.ViewGroup
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import id.fichy.core.camera.api.config.CameraConfig
+import id.fichy.core.camera.api.engine.CameraEngine
+import id.fichy.core.camera.api.engine.CameraEngineFactory
+import id.fichy.core.storage.file.FileStorage
+import id.fichy.core.camera.api.engine.CameraPreviewSurface
+import id.fichy.core.camera.api.result.CameraError
+import id.fichy.core.camera.api.result.CameraResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+
+sealed interface CameraPreviewStatus {
+    data object WaitingPermission : CameraPreviewStatus
+    data object PermissionDenied : CameraPreviewStatus
+    data object Starting : CameraPreviewStatus
+    data object Previewing : CameraPreviewStatus
+
+    data class Error(
+        val error: CameraError,
+    ) : CameraPreviewStatus
+}
+
+@Composable
+fun rememberCameraEngine(
+    fileStorage: FileStorage,
+    factory: (Context, FileStorage) -> CameraEngine = CameraEngineFactory::create,
+): CameraEngine {
+    val context = LocalContext.current
+    val engine = remember(context, fileStorage, factory) {
+        factory(context, fileStorage)
+    }
+
+    DisposableEffect(engine) {
+        onDispose {
+            CoroutineScope(Dispatchers.Main.immediate).launch {
+                engine.release()
+            }
+        }
+    }
+
+    return engine
+}
+
+@Composable
+fun CameraPreviewHost(
+    engine: CameraEngine,
+    config: CameraConfig = CameraConfig(),
+    modifier: Modifier = Modifier,
+    autoRequestPermission: Boolean = true,
+    overlayFrameState: CameraOverlayFrameState? = null,
+    onPreviewStatusChanged: (CameraPreviewStatus) -> Unit = {},
+    overlay: @Composable BoxScope.() -> Unit = {},
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestConfig by rememberUpdatedState(config)
+    val latestOverlayFrameState by rememberUpdatedState(overlayFrameState)
+    val latestOnPreviewStatusChanged by rememberUpdatedState(onPreviewStatusChanged)
+    var textureView by remember { mutableStateOf<TextureView?>(null) }
+    var permissionGranted by remember(context) {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.CAMERA,
+            ) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+
+    fun publish(status: CameraPreviewStatus) {
+        latestOnPreviewStatusChanged(status)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        permissionGranted = granted
+        publish(
+            if (granted) {
+                CameraPreviewStatus.Starting
+            } else {
+                CameraPreviewStatus.PermissionDenied
+            },
+        )
+    }
+
+    DisposableEffect(overlayFrameState) {
+        onDispose {
+            overlayFrameState?.clearTextureBounds()
+        }
+    }
+
+    Box(modifier = modifier) {
+        AndroidView(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coordinates ->
+                    overlayFrameState?.updateTextureBounds(coordinates.boundsInRoot())
+                },
+            factory = { viewContext ->
+                TextureView(viewContext).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    textureView = this
+                }
+            },
+        )
+
+        overlay()
+    }
+
+    LaunchedEffect(
+        autoRequestPermission,
+        permissionGranted,
+    ) {
+        if (!permissionGranted) {
+            publish(CameraPreviewStatus.WaitingPermission)
+            if (autoRequestPermission) {
+                permissionLauncher.launch(Manifest.permission.CAMERA)
+            }
+        }
+    }
+
+    LaunchedEffect(
+        engine,
+        textureView,
+        lifecycleOwner,
+        permissionGranted,
+        latestConfig,
+        overlayFrameState,
+    ) {
+        val view = textureView ?: return@LaunchedEffect
+        if (!permissionGranted) return@LaunchedEffect
+
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            publish(CameraPreviewStatus.Starting)
+            val result = engine.startPreview(
+                config = latestConfig,
+                previewSurface = CameraPreviewSurface(
+                    textureView = view,
+                    overlayFrameProvider = latestOverlayFrameState,
+                ),
+            )
+            when (result) {
+                is CameraResult.Success -> {
+                    publish(CameraPreviewStatus.Previewing)
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        engine.stopPreview()
+                    }
+                }
+
+                is CameraResult.Failure -> {
+                    publish(CameraPreviewStatus.Error(result.error))
+                }
+            }
+        }
+    }
+}

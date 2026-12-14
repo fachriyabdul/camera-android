@@ -1,0 +1,28 @@
+package id.fichy.core.camera.api.config
+import id.fichy.core.camera.api.state.CameraLens
+
+data class CameraConfig(
+    val lens: CameraLens = CameraLens.Back,
+    val streamConfig: CameraStreamConfig = CameraStreamConfig(),
+    val audioMode: RecordingAudioMode = RecordingAudioMode.Disabled,
+    val frameAnalysis: Boolean = false,
+)
+
+enum class RecordingAudioMode {
+    Disabled,
+    Enabled,
+}
+
+enum class PreviewScaleMode {
+    Cover,
+    Fit,
+}
+
+data class CameraStreamConfig(
+    val previewAspectRatio: CameraAspectRatio? = null,
+    val photoAspectRatio: CameraAspectRatio? = null,
+    val videoAspectRatio: CameraAspectRatio? = null,
+    val previewScaleMode: PreviewScaleMode = PreviewScaleMode.Cover,
+    val photoResolution: CameraResolutionPreference = CameraResolutionPreference.Auto,
+    val videoResolution: CameraResolutionPreference = CameraResolutionPreference.Auto,
+)
