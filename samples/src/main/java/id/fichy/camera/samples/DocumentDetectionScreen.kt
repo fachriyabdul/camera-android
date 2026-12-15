@@ -16,6 +16,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,11 +29,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import id.fichy.camera.compose.CameraPreviewHost
 import id.fichy.camera.compose.rememberCameraEngine
 import id.fichy.camera.core.api.analysis.NormalizedQuad
+import id.fichy.camera.core.api.config.AnalysisFormat
 import id.fichy.camera.core.api.config.CameraConfig
 import id.fichy.camera.core.api.config.FrameAnalysisConfig
 import id.fichy.camera.core.api.media.PhotoCaptureRequest
@@ -51,9 +54,17 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
     val engine = rememberCameraEngine()
     val state by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val scanner = remember { DocumentScanner() }
+    val context = LocalContext.current
+    val mlDetector = remember(context) { loadMlDetector(context) }
+    DisposableEffect(mlDetector) { onDispose { mlDetector?.close() } }
+    var useMl by remember { mutableStateOf(false) }
+    val scanner = remember(useMl, mlDetector) {
+        DocumentScanner(if (useMl && mlDetector != null) MlQuadSource(mlDetector) else ClassicQuadSource())
+    }
     val focusThrottle = remember { FocusThrottle() }
-    val config = remember { CameraConfig(analysis = FrameAnalysisConfig()) }
+    val config = remember(useMl) {
+        CameraConfig(analysis = FrameAnalysisConfig(format = if (useMl) AnalysisFormat.Rgb else AnalysisFormat.Luma))
+    }
 
     var snapshot by remember { mutableStateOf<ScanSnapshot?>(null) }
     var autoCapture by remember { mutableStateOf(false) }
@@ -93,7 +104,7 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(engine) {
+    LaunchedEffect(engine, scanner) {
         engine.analysisFrames.collect { frame ->
             val scanned = withContext(Dispatchers.Default) { scanner.scan(frame) }
             snapshot = scanned
@@ -157,6 +168,8 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
                 ) { Text("Ambil") }
                 Text("Otomatis", style = MaterialTheme.typography.labelMedium)
                 Switch(checked = autoCapture, onCheckedChange = { autoCapture = it })
+                Text(if (mlDetector == null) "ML (model tidak ada)" else "ML", style = MaterialTheme.typography.labelMedium)
+                Switch(checked = useMl, enabled = mlDetector != null, onCheckedChange = { useMl = it })
             }
         }
     }

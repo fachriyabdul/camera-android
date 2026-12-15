@@ -9,6 +9,7 @@ lifecycle = "2.11.1"
 coroutines = "1.11.0"
 robolectric = "4.17"
 mavenPublish = "0.37.0"
+onnxRuntime = "1.32.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -24,6 +25,7 @@ compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-runtime = { group = "androidx.compose.runtime", name = "runtime" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxRuntime" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 
 android-gradle-plugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }

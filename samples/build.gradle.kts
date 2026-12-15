@@ -29,6 +29,7 @@ dependencies {
     implementation(project(":camera:core"))
     implementation(project(":camera:compose"))
     implementation(project(":camera:document"))
+    implementation(project(":camera:document-ml"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.material3)
 }
