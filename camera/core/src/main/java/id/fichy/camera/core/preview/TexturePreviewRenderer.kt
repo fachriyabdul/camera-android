@@ -1,8 +1,6 @@
 package id.fichy.camera.core.preview
 
 import android.content.Context
-import android.graphics.Matrix
-import android.graphics.RectF
 import android.graphics.SurfaceTexture
 import android.util.Size
 import android.view.Surface
@@ -30,86 +28,22 @@ internal class TexturePreviewRenderer(
     @Volatile
     private var latestTransformSnapshot: PreviewTransformSnapshot? = null
 
-    private var activeListener: TextureView.SurfaceTextureListener? = null
-
-    private var delegateListener: TextureView.SurfaceTextureListener? = null
+    private val listenerChain = TextureListenerChain(textureView)
+    private val surfaceCache = PreviewSurfaceCache(textureView)
 
     suspend fun awaitAvailable() {
         withTimeoutOrNull(availableTimeoutMs) { awaitViewReady() }
             ?: throw IllegalStateException("Preview surface not available")
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun awaitViewReady() {
-        withContext(Dispatchers.Main.immediate) {
-            suspendCancellableCoroutine { cont ->
-                val listener = object : TextureView.SurfaceTextureListener {
-                    override fun onSurfaceTextureAvailable(
-                        surface: SurfaceTexture,
-                        width: Int,
-                        height: Int,
-                    ) {
-                        delegateListener?.onSurfaceTextureAvailable(surface, width, height)
-                        if (textureView.isReady && cont.isActive) {
-                            cont.resume(Unit) { _, _, _ -> }
-                        }
-                    }
-
-                    override fun onSurfaceTextureSizeChanged(
-                        surface: SurfaceTexture,
-                        width: Int,
-                        height: Int,
-                    ) {
-                        delegateListener?.onSurfaceTextureSizeChanged(surface, width, height)
-                        applyTransform()
-                        if (textureView.isReady && cont.isActive) {
-                            cont.resume(Unit) { _, _, _ -> }
-                        }
-                    }
-
-                    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                        onTextureDestroyed()
-                        return delegateListener?.onSurfaceTextureDestroyed(surface) ?: true
-                    }
-
-                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-                        delegateListener?.onSurfaceTextureUpdated(surface)
-                    }
-                }
-                setActiveListener(listener)
-                if (textureView.isReady && cont.isActive) {
-                    cont.resume(Unit) { _, _, _ -> }
-                }
-                cont.invokeOnCancellation {
-                    mainExecutor.execute {
-                        clearListener(listener)
-                    }
-                }
-            }
-        }
-    }
-
     fun clearListener() {
-        val listener = activeListener
+        val listener = listenerChain.active
         mainExecutor.execute {
-            clearListener(listener)
+            listenerChain.remove(listener)
         }
     }
 
-    private var cachedSurface: Surface? = null
-    private var cachedTexture: SurfaceTexture? = null
-
-    @Synchronized
-    fun surface(previewSize: Size): Surface? {
-        val surfaceTexture = textureView.surfaceTexture ?: return null
-        surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
-        if (cachedTexture !== surfaceTexture || cachedSurface?.isValid != true) {
-            cachedSurface?.release()
-            cachedSurface = Surface(surfaceTexture)
-            cachedTexture = surfaceTexture
-        }
-        return cachedSurface
-    }
+    fun surface(previewSize: Size): Surface? = surfaceCache.surface(previewSize)
 
     fun viewAspect(): Float {
         val width = max(textureView.width, 1)
@@ -132,6 +66,56 @@ internal class TexturePreviewRenderer(
         mainExecutor.execute { applyTransform() }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun awaitViewReady() {
+        withContext(Dispatchers.Main.immediate) {
+            suspendCancellableCoroutine { cont ->
+                val listener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(
+                        surface: SurfaceTexture,
+                        width: Int,
+                        height: Int,
+                    ) {
+                        listenerChain.delegate?.onSurfaceTextureAvailable(surface, width, height)
+                        if (textureView.isReady && cont.isActive) {
+                            cont.resume(Unit) { _, _, _ -> }
+                        }
+                    }
+
+                    override fun onSurfaceTextureSizeChanged(
+                        surface: SurfaceTexture,
+                        width: Int,
+                        height: Int,
+                    ) {
+                        listenerChain.delegate?.onSurfaceTextureSizeChanged(surface, width, height)
+                        applyTransform()
+                        if (textureView.isReady && cont.isActive) {
+                            cont.resume(Unit) { _, _, _ -> }
+                        }
+                    }
+
+                    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                        onTextureDestroyed()
+                        return listenerChain.delegate?.onSurfaceTextureDestroyed(surface) ?: true
+                    }
+
+                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+                        listenerChain.delegate?.onSurfaceTextureUpdated(surface)
+                    }
+                }
+                listenerChain.install(listener)
+                if (textureView.isReady && cont.isActive) {
+                    cont.resume(Unit) { _, _, _ -> }
+                }
+                cont.invokeOnCancellation {
+                    mainExecutor.execute {
+                        listenerChain.remove(listener)
+                    }
+                }
+            }
+        }
+    }
+
     private fun applyTransform() {
         val previewSize = latestPreviewSize
         if (previewSize.width == 0 || previewSize.height == 0) {
@@ -143,13 +127,12 @@ internal class TexturePreviewRenderer(
             return
         }
 
-        val rotation = context.displayRotation
         val transform = TexturePreviewLayoutCalculator.calculate(
             viewWidth = textureView.width,
             viewHeight = textureView.height,
             previewWidth = previewSize.width,
             previewHeight = previewSize.height,
-            displayRotation = rotation,
+            displayRotation = context.displayRotation,
             sensorOrientationDegrees = latestSensorOrientationDegrees,
             scaleMode = latestPreviewScaleMode,
         )
@@ -163,42 +146,7 @@ internal class TexturePreviewRenderer(
             dy = transform.dy,
             rotationDegrees = transform.rotationDegrees,
         )
-        val matrix = Matrix()
-        val viewWidth = textureView.width
-        val viewHeight = textureView.height
-        val viewRect = RectF(0f, 0f, viewWidth.toFloat(), viewHeight.toFloat())
-        val bufferRect = RectF(0f, 0f, transform.bufferWidth, transform.bufferHeight)
-        val centerX = viewRect.centerX()
-        val centerY = viewRect.centerY()
-
-        bufferRect.offset(centerX - bufferRect.centerX(), centerY - bufferRect.centerY())
-        matrix.setRectToRect(
-            viewRect,
-            bufferRect,
-            Matrix.ScaleToFit.FILL,
-        )
-        matrix.postScale(transform.scale, transform.scale, centerX, centerY)
-        if (transform.rotationDegrees != 0f) {
-            matrix.postRotate(transform.rotationDegrees, centerX, centerY)
-        }
-        textureView.setTransform(matrix)
-    }
-
-    private fun setActiveListener(listener: TextureView.SurfaceTextureListener) {
-        val current = textureView.surfaceTextureListener
-        if (current !== activeListener) delegateListener = current
-        activeListener = listener
-        textureView.surfaceTextureListener = listener
-    }
-
-    private fun clearListener(listener: TextureView.SurfaceTextureListener?) {
-        if (listener != null && textureView.surfaceTextureListener === listener) {
-            textureView.surfaceTextureListener = delegateListener
-            delegateListener = null
-        }
-        if (activeListener === listener) {
-            activeListener = null
-        }
+        textureView.setTransform(previewTransformMatrix(textureView.width, textureView.height, transform))
     }
 
     private val TextureView.isReady: Boolean
