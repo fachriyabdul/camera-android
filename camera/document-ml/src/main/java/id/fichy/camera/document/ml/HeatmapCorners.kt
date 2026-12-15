@@ -71,11 +71,24 @@ private fun neighbours(x: Int, y: Int, width: Int, height: Int): IntArray {
 internal fun decodeQuad(maps: CornerHeatmaps, threshold: Float, minPeak: Float): Pair<NormalizedQuad?, MlRejection> {
     if (maps.channels < CORNERS) return null to MlRejection.BadOutput
     val peaks = (0 until CORNERS).map { decodeCorner(maps, it, threshold) }
-    if (peaks.any { it == null }) return null to MlRejection.MissingCorner
-    val corners = peaks.filterNotNull()
-    if (corners.minOf { it.strength } < minPeak) return null to MlRejection.WeakCorner
-    val quad = NormalizedQuad(corners[0].point, corners[1].point, corners[2].point, corners[3].point)
-    return quad to MlRejection.None
+    val strong = peaks.map { it != null && it.strength >= minPeak }
+    if (strong.count { it } < MIN_STRONG_CORNERS) {
+        val rejection = if (peaks.count { it != null } >= MIN_STRONG_CORNERS) MlRejection.WeakCorner else MlRejection.MissingCorner
+        return null to rejection
+    }
+    val points = peaks.indices.map { peaks[it]?.point }.toMutableList()
+    val hidden = strong.indexOf(false)
+    if (hidden >= 0) points[hidden] = completeCorner(points, hidden)
+    val corners = points.filterNotNull()
+    return NormalizedQuad(corners[0], corners[1], corners[2], corners[3]) to MlRejection.None
+}
+
+private fun completeCorner(points: List<NormalizedPoint?>, hidden: Int): NormalizedPoint {
+    val before = points[(hidden + 3) % CORNERS]!!
+    val after = points[(hidden + 1) % CORNERS]!!
+    val opposite = points[(hidden + 2) % CORNERS]!!
+    return NormalizedPoint(before.x + after.x - opposite.x, before.y + after.y - opposite.y)
 }
 
 private const val CORNERS = 4
+private const val MIN_STRONG_CORNERS = 3

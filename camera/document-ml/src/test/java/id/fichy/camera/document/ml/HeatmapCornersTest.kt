@@ -70,4 +70,41 @@ class HeatmapCornersTest {
 
         assertEquals((6 + 0.5f) / size, quad!!.topLeft.x, 0.02f)
     }
+
+    @Test
+    fun completesTheFourthCornerWhenAHandCoversIt() {
+        val full = maps(Triple(6, 5, 0.9f), Triple(25, 5, 0.9f), Triple(25, 26, 0.9f), Triple(6, 26, 0.9f))
+        val values = full.values.copyOf()
+        for (index in 3 * size * size until 4 * size * size) values[index] = 0f
+
+        val (quad, rejection) = decodeQuad(CornerHeatmaps(4, size, size, values), 0.3f, 0.5f)
+
+        assertEquals(MlRejection.None, rejection)
+        assertEquals((6 + 0.5f) / size, quad!!.bottomLeft.x, 0.02f)
+        assertEquals((26 + 0.5f) / size, quad.bottomLeft.y, 0.02f)
+    }
+
+    @Test
+    fun completesAWeakCornerFromTheOtherThree() {
+        val (quad, rejection) = decodeQuad(
+            maps(Triple(6, 5, 0.9f), Triple(25, 5, 0.9f), Triple(25, 26, 0.9f), Triple(10, 20, 0.4f)),
+            threshold = 0.3f,
+            minPeak = 0.5f,
+        )
+
+        assertEquals(MlRejection.None, rejection)
+        assertEquals((6 + 0.5f) / size, quad!!.bottomLeft.x, 0.02f)
+    }
+
+    @Test
+    fun rejectsWhenTwoCornersAreHidden() {
+        val full = maps(Triple(6, 5, 0.9f), Triple(25, 5, 0.9f), Triple(25, 26, 0.9f), Triple(6, 26, 0.9f))
+        val values = full.values.copyOf()
+        for (index in 2 * size * size until 4 * size * size) values[index] = 0f
+
+        val (quad, rejection) = decodeQuad(CornerHeatmaps(4, size, size, values), 0.3f, 0.5f)
+
+        assertNull(quad)
+        assertEquals(MlRejection.MissingCorner, rejection)
+    }
 }
