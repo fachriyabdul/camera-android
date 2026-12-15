@@ -12,7 +12,7 @@ class DocumentQuadDetector(
     private val maxAspect: Float = DocumentDetectionConfig.MAX_ASPECT,
     private val borderMargin: Float = DocumentDetectionConfig.BORDER_MARGIN,
     private val maxTouchedSides: Int = DocumentDetectionConfig.MAX_TOUCHED_SIDES,
-    private val minSideRatio: Float = DocumentDetectionConfig.MIN_SIDE_RATIO,
+    private val closeRadius: Int = DocumentDetectionConfig.CLOSE_RADIUS,
     private val openRadius: Int = DocumentDetectionConfig.OPEN_RADIUS,
     private val thresholdStep: Int = DocumentDetectionConfig.THRESHOLD_STEP,
     private val thresholdLevels: Int = DocumentDetectionConfig.THRESHOLD_LEVELS,
@@ -38,7 +38,7 @@ class DocumentQuadDetector(
         for (level in 0..thresholdLevels) {
             val threshold = base + level * thresholdStep
             if (threshold >= MAX_THRESHOLD) break
-            val components = brightComponents(frame, brightMask(frame, threshold, openRadius))
+            val components = brightComponents(frame, brightMask(frame, threshold, closeRadius, openRadius))
             if (level == 0) primary = components.firstOrNull()?.let { evaluate(frame, it) }
             for (component in components) {
                 val accepted = evaluate(frame, component).accepted ?: continue
@@ -61,7 +61,6 @@ class DocumentQuadDetector(
         val quad = component.toQuad(frame)
         if (touchedSides.length > maxTouchedSides) return rejected(DocumentRejection.TouchesBorder)
         if (!quad.isConvex) return rejected(DocumentRejection.NotConvex)
-        if (quad.oppositeSideRatio(frame.width, frame.height) < minSideRatio) return rejected(DocumentRejection.Skewed)
         if (quad.area < minAreaFraction) return rejected(DocumentRejection.TooSmall)
 
         val frameArea = frame.width.toFloat() * frame.height

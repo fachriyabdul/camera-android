@@ -166,10 +166,10 @@ class DocumentQuadDetectorTest {
     }
 
     @Test
-    fun ignoresWedgeWhoseOppositeSidesDifferTooMuch() {
+    fun ignoresWedgeThatFillsHalfItsRectangle() {
         val wedge = { x: Int, y: Int -> y in 15 until 125 && x in 20 until (25 + (y - 15) * 55 / 110) }
 
         assertNull(detector.detect(frame(100, 140, 30, wedge)))
-        assertEquals(DocumentRejection.Skewed, detector.lastRejection)
+        assertEquals(DocumentRejection.LowFill, detector.lastRejection)
     }
 }

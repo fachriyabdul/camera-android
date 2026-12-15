@@ -25,7 +25,7 @@ private fun floodFill(
 ): BrightComponent {
     val width = frame.width
     val height = frame.height
-    val component = BrightComponent()
+    val component = BrightComponent(height)
     var top = 0
     stack[top++] = start
     visited[start] = true

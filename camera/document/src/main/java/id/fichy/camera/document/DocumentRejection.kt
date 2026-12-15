@@ -6,7 +6,6 @@ enum class DocumentRejection {
     NoRegion,
     TouchesBorder,
     NotConvex,
-    Skewed,
     TooSmall,
     LowFill,
     BadAspect,

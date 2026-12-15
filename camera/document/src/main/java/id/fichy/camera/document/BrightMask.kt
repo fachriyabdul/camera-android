@@ -2,33 +2,43 @@ package id.fichy.camera.document
 
 import id.fichy.camera.core.api.analysis.LumaFrame
 
-internal fun brightMask(frame: LumaFrame, threshold: Int, openRadius: Int): BooleanArray {
-    val mask = BooleanArray(frame.width * frame.height) { frame.luma[it].toInt() and 0xFF > threshold }
-    if (openRadius <= 0) return mask
-    val eroded = slide(mask, frame.width, frame.height, openRadius, keepOutside = true) { window -> window.all { it } }
-    return slide(eroded, frame.width, frame.height, openRadius, keepOutside = false) { window -> window.any { it } }
+internal fun brightMask(frame: LumaFrame, threshold: Int, closeRadius: Int, openRadius: Int): BooleanArray {
+    val width = frame.width
+    val height = frame.height
+    var mask = BooleanArray(width * height) { frame.luma[it].toInt() and 0xFF > threshold }
+    if (closeRadius > 0) mask = erode(dilate(mask, width, height, closeRadius), width, height, closeRadius)
+    if (openRadius > 0) mask = dilate(erode(mask, width, height, openRadius), width, height, openRadius)
+    return mask
 }
 
-private fun slide(
+private fun dilate(source: BooleanArray, width: Int, height: Int, radius: Int): BooleanArray =
+    window(window(source, width, height, radius, horizontal = true, target = true), width, height, radius, horizontal = false, target = true)
+
+private fun erode(source: BooleanArray, width: Int, height: Int, radius: Int): BooleanArray =
+    window(window(source, width, height, radius, horizontal = true, target = false), width, height, radius, horizontal = false, target = false)
+
+private fun window(
     source: BooleanArray,
     width: Int,
     height: Int,
     radius: Int,
-    keepOutside: Boolean,
-    combine: (Sequence<Boolean>) -> Boolean,
+    horizontal: Boolean,
+    target: Boolean,
 ): BooleanArray {
-    fun pass(input: BooleanArray, horizontal: Boolean): BooleanArray {
-        val output = BooleanArray(input.size)
-        for (y in 0 until height) for (x in 0 until width) {
-            output[y * width + x] = combine(
-                (-radius..radius).asSequence().map { offset ->
-                    val nx = if (horizontal) x + offset else x
-                    val ny = if (horizontal) y else y + offset
-                    if (nx !in 0 until width || ny !in 0 until height) keepOutside else input[ny * width + nx]
-                },
-            )
+    val output = BooleanArray(source.size)
+    val lineLength = if (horizontal) width else height
+    val lineCount = if (horizontal) height else width
+    val prefix = IntArray(lineLength + 1)
+    for (line in 0 until lineCount) {
+        for (i in 0 until lineLength) {
+            val index = if (horizontal) line * width + i else i * width + line
+            prefix[i + 1] = prefix[i] + if (source[index] == target) 1 else 0
         }
-        return output
+        for (i in 0 until lineLength) {
+            val hits = prefix[minOf(lineLength, i + radius + 1)] - prefix[maxOf(0, i - radius)]
+            val index = if (horizontal) line * width + i else i * width + line
+            output[index] = if (target) hits > 0 else hits == 0
+        }
     }
-    return pass(pass(source, horizontal = true), horizontal = false)
+    return output
 }

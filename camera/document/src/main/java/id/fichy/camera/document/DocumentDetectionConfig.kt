@@ -8,7 +8,7 @@ object DocumentDetectionConfig {
     const val MAX_ASPECT = 6f
     const val BORDER_MARGIN = 0.015f
     const val MAX_TOUCHED_SIDES = 2
-    const val MIN_SIDE_RATIO = 0.5f
+    const val CLOSE_RADIUS = 1
     const val OPEN_RADIUS = 2
     const val THRESHOLD_STEP = 12
     const val THRESHOLD_LEVELS = 4
