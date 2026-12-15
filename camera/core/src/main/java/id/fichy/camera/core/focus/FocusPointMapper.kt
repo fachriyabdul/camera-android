@@ -1,6 +1,7 @@
 package id.fichy.camera.core.focus
 
 import id.fichy.camera.core.preview.PreviewTransformSnapshot
+import android.os.Build
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -16,6 +17,9 @@ internal data class FocusRegion(
 internal object FocusPointMapper {
     const val REGION_FRACTION = 0.15f
 
+    fun effectiveZoom(sdkInt: Int, zoomRatio: Float): Float =
+        if (sdkInt >= Build.VERSION_CODES.R) 1f else zoomRatio
+
     fun toSensorPoint(
         x: Float,
         y: Float,
@@ -23,6 +27,8 @@ internal object FocusPointMapper {
         sensorToDisplayDegrees: Int,
         mirrored: Boolean,
         zoomRatio: Float,
+        activeAspect: Float? = null,
+        streamAspect: Float? = null,
     ): SensorPoint? {
         if (!x.isFinite() || !y.isFinite() || x !in 0f..1f || y !in 0f..1f) return null
         if (transform == null || !transform.isValid) return null
@@ -39,10 +45,25 @@ internal object FocusPointMapper {
             270 -> 1f - v to u
             else -> u to v
         }
+        val (cx, cy) = cropToStream(sx, sy, activeAspect, streamAspect)
         return SensorPoint(
-            x = 0.5f + (sx - 0.5f) / zoomRatio,
-            y = 0.5f + (sy - 0.5f) / zoomRatio,
+            x = 0.5f + (cx - 0.5f) / zoomRatio,
+            y = 0.5f + (cy - 0.5f) / zoomRatio,
         )
+    }
+
+    private fun cropToStream(
+        x: Float,
+        y: Float,
+        activeAspect: Float?,
+        streamAspect: Float?,
+    ): Pair<Float, Float> {
+        if (activeAspect == null || streamAspect == null || activeAspect <= 0f || streamAspect <= 0f) return x to y
+        return if (streamAspect > activeAspect) {
+            x to 0.5f + (y - 0.5f) * (activeAspect / streamAspect)
+        } else {
+            0.5f + (x - 0.5f) * (streamAspect / activeAspect) to y
+        }
     }
 
     fun regionAround(

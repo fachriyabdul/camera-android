@@ -22,11 +22,21 @@ class CameraStateStoreTest {
     }
 
     @Test
-    fun previewingResetsFocusToIdle() {
+    fun previewingKeepsFocusSoResumeDoesNotLoseTheLock() {
+        val store = CameraStateStore()
+        store.focusChanged(FocusState.Locked(0.2f, 0.3f))
+
+        store.previewing(CameraConfig(), emptySet())
+
+        assertEquals(FocusState.Locked(0.2f, 0.3f), store.state.value.focus)
+    }
+
+    @Test
+    fun startingResetsFocusToIdle() {
         val store = CameraStateStore()
         store.focusChanged(FocusState.Focused(0.5f, 0.5f))
 
-        store.previewing(CameraConfig(), emptySet())
+        store.starting(CameraConfig(), emptySet())
 
         assertEquals(FocusState.Idle, store.state.value.focus)
     }

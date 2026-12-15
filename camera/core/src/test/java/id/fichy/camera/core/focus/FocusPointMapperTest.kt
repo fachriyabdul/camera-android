@@ -64,6 +64,30 @@ class FocusPointMapperTest {
     }
 
     @Test
+    fun zoomRatioIsOnlyAppliedBeforeApi30() {
+        assertEquals(3f, FocusPointMapper.effectiveZoom(29, 3f), 0f)
+        assertEquals(1f, FocusPointMapper.effectiveZoom(30, 3f), 0f)
+    }
+
+    @Test
+    fun widerStreamShrinksTheShortAxis() {
+        assertPoint(
+            0.5f,
+            0.125f,
+            FocusPointMapper.toSensorPoint(0.5f, 0f, base, 0, false, 1f, activeAspect = 4f / 3f, streamAspect = 16f / 9f),
+        )
+    }
+
+    @Test
+    fun narrowerStreamShrinksTheOtherAxis() {
+        assertPoint(
+            0.125f,
+            0.5f,
+            FocusPointMapper.toSensorPoint(0f, 0.5f, base, 0, false, 1f, activeAspect = 4f / 3f, streamAspect = 1f),
+        )
+    }
+
+    @Test
     fun fitLetterboxReturnsNull() {
         val fit = base.copy(bufferHeight = 1000f, dy = 500f)
 

@@ -113,7 +113,6 @@ internal class CameraStateStore {
                 maxZoomRatio = maxZoomRatio,
                 zoomRatio = zoomRatio,
                 recording = null,
-                focus = FocusState.Idle,
                 error = null,
             )
         }

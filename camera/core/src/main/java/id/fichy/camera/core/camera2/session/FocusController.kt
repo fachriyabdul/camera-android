@@ -1,6 +1,7 @@
 package id.fichy.camera.core.camera2.session
 
 import android.hardware.camera2.CameraCharacteristics
+import android.os.Build
 import android.view.Surface
 import id.fichy.camera.core.api.result.CameraError
 import id.fichy.camera.core.api.result.CameraResult
@@ -35,7 +36,10 @@ internal class FocusController(
             transform = textureViewController.currentTransformSnapshot(),
             sensorToDisplayDegrees = sensorToDisplayDegrees(characteristics),
             mirrored = isFront(),
-            zoomRatio = resources.zoomRatio,
+            zoomRatio = FocusPointMapper.effectiveZoom(Build.VERSION.SDK_INT, resources.zoomRatio),
+            activeAspect = active.width().toFloat() / active.height(),
+            streamAspect = resources.previewSize.takeIf { it.height > 0 }
+                ?.let { it.width.toFloat() / it.height },
         ) ?: return CameraResult.Failure(CameraError.FocusUnavailable)
         val region = FocusPointMapper.regionAround(
             point = point,
@@ -82,6 +86,9 @@ internal class FocusController(
     }
 
     fun lock(): CameraResult<Unit> {
+        if (characteristicsProvider()?.supportsFocusRegion() != true) {
+            return CameraResult.Failure(CameraError.FocusUnavailable)
+        }
         val current = stateMachine.state.value.focus
         val (x, y) = when (current) {
             is FocusState.Focused -> current.x to current.y
