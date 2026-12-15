@@ -27,6 +27,4 @@ rootProject.name = "camera"
 include(":samples")
 include(":camera:core")
 include(":camera:compose")
-include(":camera:document")
-include(":camera:document-ml")
- 
+include(":camera:document") 

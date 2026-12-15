@@ -13,8 +13,7 @@ A Camera2-based camera library for Android with a Compose-first API: preview, ph
 |---|---|
 | `id.fichy.camera:camera-core` | Camera engine, `CameraPreviewView`, capture, recording, zoom, frame analysis. No Compose dependency |
 | `id.fichy.camera:camera-compose` | Compose API: `rememberCameraEngine`, `CameraPreviewHost`, `CameraOverlayFrameState`. Depends on `camera-core` |
-| `id.fichy.camera:camera-document-ml` | Optional. Learned document corner detection with ONNX Runtime. You supply the model file |
-| `id.fichy.camera:camera-document` | Optional. Document and receipt quad detection and stability tracking on top of `camera-core` |
+| `id.fichy.camera:camera-document` | Optional. Document and receipt quad detection (classic and learned with ONNX Runtime) and stability tracking on top of `camera-core` |
 
 Requirements: minSdk 24. `camera-compose` and `camera-document` need Jetpack Compose.
 
@@ -331,7 +330,7 @@ engine.analysisFrames.collect { frame ->
 
 ### Learned detector (optional)
 
-`camera-document-ml` provides `OnnxDocumentQuadDetector`, a drop-in alternative to `DocumentQuadDetector` for backgrounds that blend with the document. It needs RGB analysis frames and a four-corner heatmap model in ONNX format that you bundle yourself (the library ships no model; check the model's license before redistributing it):
+`camera-document` also provides `OnnxDocumentQuadDetector`, a drop-in alternative to `DocumentQuadDetector` for backgrounds that blend with the document. It needs RGB analysis frames and a four-corner heatmap model in ONNX format that you bundle yourself (the library ships no model; check the model's license before redistributing it):
 
 ```kotlin
 val detector = OnnxDocumentQuadDetector(context.assets.open("corner_model.onnx").use { it.readBytes() })
@@ -342,7 +341,7 @@ engine.analysisFrames.collect { frame ->
 }
 ```
 
-`detect` returns `null` when a corner is missing or weak, the quad is not convex or is too small; `lastRejection` tells which. Call `close()` when done. The module adds ONNX Runtime (about 59 MB as an AAR across all ABIs; far less per ABI in a split APK).
+`detect` returns `null` when a corner is missing or weak, the quad is not convex or is too small; `lastRejection` tells which. Call `close()` when done. The module depends on ONNX Runtime (about 59 MB as an AAR across all ABIs; far less per ABI in a split APK), so it is part of the app even if you only use the classic detector.
 
 ## Sample app
 

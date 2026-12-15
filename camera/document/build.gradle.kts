@@ -11,6 +11,7 @@ android {
 dependencies {
 
     api(project(":camera:core"))
+    implementation(libs.onnxruntime.android)
 }
 
 mavenPublishing {
