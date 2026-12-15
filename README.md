@@ -330,11 +330,22 @@ engine.analysisFrames.collect { frame ->
 
 The module depends on ONNX Runtime (about 59 MB as an AAR across all ABIs; far less per ABI in a split APK).
 
+### Model file (required)
+
+The library does not include a model, and `OnnxDocumentQuadDetector` cannot work without one. You must add a model file to your app (for example under `src/main/assets`) and pass its bytes to the constructor.
+
+The detector is built for a corner-heatmap model with this contract:
+
+- Input: one tensor, shape `[1, 3, 256, 256]`, float32, channel order BGR, values scaled to `0..1`.
+- Output: one tensor, shape `[1, 4, H, W]`, a heatmap per corner in the order top-left, top-right, bottom-right, bottom-left.
+
+Use a model whose license allows you to ship it in your app, and check that license, including the license of its training data, before you do. This repository does not include or redistribute any model.
+
 `QuadViewMapper` helps draw the quad over the preview.
 
 ## Sample app
 
-`samples/` is a small app that exposes every option above on one screen and has a gallery for the captured photos and videos. Run it with `./gradlew :samples:installDebug`.
+`samples/` is a small app that exposes every option above on one screen, has a gallery for the captured photos and videos, and a document detection screen. That screen needs the model file at `samples/src/main/assets/document/corner_model.onnx`, which is not in the repository; without it the screen shows "model tidak ada". Run it with `./gradlew :samples:installDebug`.
 
 ## Building
 
