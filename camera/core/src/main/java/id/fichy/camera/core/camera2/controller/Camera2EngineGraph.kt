@@ -9,6 +9,8 @@ import id.fichy.camera.core.camera2.session.Camera2SessionResources
 import id.fichy.camera.core.camera2.session.Camera2PreviewStarter
 import id.fichy.camera.core.camera2.session.PreviewSessionController
 import id.fichy.camera.core.capture.PhotoCaptureSession
+import id.fichy.camera.core.capture.outputDeviceDegrees
+import id.fichy.camera.core.capture.turnFromPreview
 import id.fichy.camera.core.concurrency.CameraThreadContext
 import id.fichy.camera.core.preview.TexturePreviewRenderer
 import id.fichy.camera.core.recording.VideoRecordingSession
@@ -32,9 +34,10 @@ internal class Camera2EngineGraph(
     context: Context,
     outputStore: CameraOutputStore,
     previewSurface: CameraPreviewSurface,
+    private val deviceDegreesProvider: () -> Int?,
     executionContext: CameraThreadContext,
     stateStore: CameraStateStore,
-    cameraConfigProvider: () -> CameraConfig,
+    private val cameraConfigProvider: () -> CameraConfig,
     onTextureDestroyed: () -> Unit,
     onAnalysisFrame: (LumaFrame) -> Unit,
     onRecordingLimitReached: (RecordingStopReason) -> Unit,
@@ -55,9 +58,23 @@ internal class Camera2EngineGraph(
         lensRegistry = lensRegistry,
         lensProvider = { cameraConfigProvider().lens },
     )
+    private fun orientationWhenHeldAt(deviceDegrees: Int): Int =
+        orientation.jpegOrientation(displayDegrees = (360 - deviceDegrees) % 360)
+
+    private fun heldDegrees(): Int? = outputDeviceDegrees(
+        mode = cameraConfigProvider().outputRotation,
+        deviceDegrees = deviceDegreesProvider(),
+        isPortrait = { orientationWhenHeldAt(it) % 180 != 0 },
+    )
+
+    private fun outputOrientation(): Int =
+        heldDegrees()?.let(::orientationWhenHeldAt) ?: orientation.jpegOrientation()
+
+    private fun outputTurn(): Int = turnFromPreview(orientation.displayDegrees(), heldDegrees())
+
     private val videoPipeline = MediaRecorderController(
         context = context,
-        orientationHintProvider = { orientation.jpegOrientation() },
+        orientationHintProvider = { outputOrientation() },
     )
     val resources = Camera2SessionResources(videoPipeline)
     val textureViewController = TexturePreviewRenderer(
@@ -76,6 +93,7 @@ internal class Camera2EngineGraph(
         previewTransformProvider = { textureViewController.currentTransformSnapshot() },
         rotationProvider = { orientation.jpegOrientation() },
         isFrontProvider = { cameraConfigProvider().lens == CameraLens.Front },
+        outputTurnProvider = { outputTurn() },
         previewCropProvider = {
             val stream = cameraConfigProvider().streamConfig
             val ratio = stream.photoAspectRatio
@@ -121,6 +139,7 @@ internal class Camera2EngineGraph(
         previewSession = previewSession,
         characteristicsProvider = { lensRegistry.characteristics(cameraConfigProvider().lens) },
         onLimitReached = onRecordingLimitReached,
+        isTurnedFromPreview = { outputTurn() % 180 != 0 },
     )
     val previewStarter = Camera2PreviewStarter(
         textureViewController = textureViewController,

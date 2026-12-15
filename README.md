@@ -80,6 +80,7 @@ LaunchedEffect(engine) {
 |---|---|
 | `lens` | `CameraLens.Back` or `CameraLens.Front` |
 | `audioMode` | `RecordingAudioMode.Enabled` records audio (needs `RECORD_AUDIO`) |
+| `outputRotation` | `Auto` (default): photos and videos follow how the phone is held, even when the screen is locked. `Portrait` / `Landscape`: files are always turned that way. See [Output rotation](#output-rotation) |
 | `backgroundRecording` | `Discard` (default), `Save` or `Pause` a running recording when the preview stops. See [Recording when the preview stops](#recording-when-the-preview-stops) |
 | `analysis` | `null` = off. A `FrameAnalysisConfig(targetLongEdge = 240, maxFps = 12, format = Luma)` emits upright, downscaled frames on `engine.analysisFrames` (back lens only). `format = Rgb` also fills `frame.argb` (ARGB ints, usable with `Bitmap.createBitmap`) |
 | `streamConfig.previewAspectRatio` | `null` = full screen. `3:4`, `9:16` or `Custom` shows the preview in that ratio, centered |
@@ -88,6 +89,14 @@ LaunchedEffect(engine) {
 | `streamConfig.cropMode` | With an explicit photo or video ratio: `None` = the sensor's own frame at that ratio (wider than the preview), `ToPreview` = the ratio cut out of what the preview shows. Ignored when the ratio is `null` |
 | `streamConfig.previewScaleMode` | `Cover` fills the preview area, `Fit` shows the whole frame |
 | `streamConfig.photoResolution` / `videoResolution` | `Auto`, `Lowest`, `Highest` or a `Preset` such as `Fhd1080` |
+
+## Output rotation
+
+With `outputRotation = OutputRotationMode.Auto`, the default, the orientation sensor decides how files are turned, so a portrait-locked screen still produces landscape photos when the phone is held sideways. A photo uses the orientation at the shutter; a video keeps the orientation it had when recording started. Crops (preview, overlay, `cropQuad`) are applied as seen on screen before the turn, and `analysisFrames` stay aligned with the preview.
+
+`Portrait` and `Landscape` override the orientation. While the phone is held that way the file is upright (either landscape side works); held the other way, the content is turned a quarter so the file still has the requested orientation. The frame is turned, not re-cropped, so a crop with another shape (`ToPreview`, an overlay frame or `cropQuad`) keeps that shape.
+
+The library does not lock the screen. To keep the preview from rotating, set `android:screenOrientation="portrait"` on your activity. Apps targeting API 36 or higher have that setting ignored on screens with a smallest width of 600dp or more.
 
 ## Aspect ratios and CropMode
 

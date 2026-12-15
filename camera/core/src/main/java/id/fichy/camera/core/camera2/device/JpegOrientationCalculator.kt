@@ -11,17 +11,17 @@ internal class JpegOrientationCalculator(
     private val lensRegistry: CameraLensResolver,
     private val lensProvider: () -> CameraLens,
 ) {
-    fun jpegOrientation(): Int {
+    fun displayDegrees(): Int = when (context.displayRotation) {
+        Surface.ROTATION_90 -> 90
+        Surface.ROTATION_180 -> 180
+        Surface.ROTATION_270 -> 270
+        else -> 0
+    }
+
+    fun jpegOrientation(displayDegrees: Int = displayDegrees()): Int {
         val chars = lensRegistry.characteristics(lensProvider()) ?: return 0
         val sensor = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: return 0
-        val display = when (context.displayRotation) {
-            Surface.ROTATION_0 -> 0
-            Surface.ROTATION_90 -> 90
-            Surface.ROTATION_180 -> 180
-            Surface.ROTATION_270 -> 270
-            else -> 0
-        }
         val front = chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
-        return if (front) (sensor + display + 360) % 360 else (sensor - display + 360) % 360
+        return if (front) (sensor + displayDegrees + 360) % 360 else (sensor - displayDegrees + 360) % 360
     }
 }

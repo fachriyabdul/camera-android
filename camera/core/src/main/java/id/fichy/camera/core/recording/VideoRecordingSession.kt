@@ -52,6 +52,7 @@ internal class VideoRecordingSession(
     private val previewSession: PreviewSessionController,
     private val characteristicsProvider: () -> CameraCharacteristics?,
     private val onLimitReached: (RecordingStopReason) -> Unit,
+    private val isTurnedFromPreview: () -> Boolean = { false },
 ) {
     var recording: Boolean = false
         private set
@@ -112,6 +113,7 @@ internal class VideoRecordingSession(
                     viewAspect = textureViewController.viewAspect()
                         .takeIf { stream.previewScaleMode == PreviewScaleMode.Cover },
                     targetAspect = stream.videoAspectRatio?.toPreviewDisplayRatio(),
+                    turned = isTurnedFromPreview(),
                 )
             } else {
                 null

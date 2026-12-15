@@ -7,6 +7,7 @@ import id.fichy.camera.core.api.analysis.LumaFrame
 import id.fichy.camera.core.api.config.CameraAspectRatio
 import id.fichy.camera.core.api.config.BackgroundRecordingMode
 import id.fichy.camera.core.api.config.CameraConfig
+import id.fichy.camera.core.camera2.device.DeviceOrientationTracker
 import id.fichy.camera.core.api.config.CameraResolutionCapabilities
 import id.fichy.camera.core.api.config.CameraStreamConfig
 import id.fichy.camera.core.api.engine.CameraEngine
@@ -57,6 +58,7 @@ internal class Camera2Engine(
     private var activeSurface: CameraPreviewSurface? = null
     private var cameraConfig = CameraConfig()
     private var requestedConfig: CameraConfig? = null
+    private val deviceOrientation by lazy { DeviceOrientationTracker(context) }
     private var released = false
 
     override val state: StateFlow<CameraEngineState> = stateMachine.state
@@ -86,6 +88,7 @@ internal class Camera2Engine(
             stateMachine.starting(cameraConfig, graph.lensRegistry.availableLenses())
 
             withContext(executionContext.dispatcher) {
+                deviceOrientation.enable()
                 val result = graph.previewStarter.open(cameraConfig)
                 if (resume) {
                     if (result is CameraResult.Success) {
@@ -407,6 +410,7 @@ internal class Camera2Engine(
             context = context,
             outputStore = outputStore,
             previewSurface = surface,
+            deviceDegreesProvider = { deviceOrientation.degrees },
             executionContext = executionContext,
             stateStore = stateMachine,
             cameraConfigProvider = { cameraConfig },
@@ -489,6 +493,7 @@ internal class Camera2Engine(
 
         stateMachine.stopping()
         graph.textureViewController.clearListener()
+        deviceOrientation.disable()
 
         interruptRecording(graph, releasing)
         if (graph.recordingCoordinator.paused) {

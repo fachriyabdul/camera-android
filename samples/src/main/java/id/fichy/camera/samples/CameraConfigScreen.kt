@@ -48,6 +48,7 @@ import id.fichy.camera.core.api.config.AnalysisFormat
 import id.fichy.camera.core.api.config.BackgroundRecordingMode
 import id.fichy.camera.core.api.config.CropMode
 import id.fichy.camera.core.api.config.FrameAnalysisConfig
+import id.fichy.camera.core.api.config.OutputRotationMode
 import id.fichy.camera.core.api.config.PreviewScaleMode
 import id.fichy.camera.core.api.config.RecordingAudioMode
 import id.fichy.camera.core.api.media.PhotoCaptureRequest
@@ -266,6 +267,13 @@ fun CameraConfigScreen(
                     },
                 )
                 Text("Audio video")
+            }
+            Option("Orientasi hasil") {
+                OutputRotationMode.entries.forEach { mode ->
+                    Chip(mode.name, config.outputRotation == mode) {
+                        config = config.copy(outputRotation = mode)
+                    }
+                }
             }
             Option("Rekaman saat background") {
                 BackgroundRecordingMode.entries.forEach { mode ->

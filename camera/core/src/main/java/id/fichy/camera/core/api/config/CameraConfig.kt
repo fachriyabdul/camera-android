@@ -7,7 +7,14 @@ data class CameraConfig(
     val audioMode: RecordingAudioMode = RecordingAudioMode.Disabled,
     val analysis: FrameAnalysisConfig? = null,
     val backgroundRecording: BackgroundRecordingMode = BackgroundRecordingMode.Discard,
+    val outputRotation: OutputRotationMode = OutputRotationMode.Auto,
 )
+
+enum class OutputRotationMode {
+    Auto,
+    Portrait,
+    Landscape,
+}
 
 enum class BackgroundRecordingMode {
     Discard,

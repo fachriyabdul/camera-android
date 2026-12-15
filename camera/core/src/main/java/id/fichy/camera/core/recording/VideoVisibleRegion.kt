@@ -10,6 +10,7 @@ internal object VideoVisibleRegion {
         rotationDegrees: Int,
         viewAspect: Float?,
         targetAspect: Float?,
+        turned: Boolean = false,
     ): NormalizedRect? {
         if (videoWidth <= 0 || videoHeight <= 0) return null
         if (viewAspect != null && viewAspect <= 0f) return null
@@ -21,12 +22,12 @@ internal object VideoVisibleRegion {
         var width = frameWidth
         var height = frameHeight
         if (viewAspect != null) {
-            val fitted = fit(width, height, viewAspect)
+            val fitted = fit(width, height, if (turned) 1f / viewAspect else viewAspect)
             width = fitted.first
             height = fitted.second
         }
         if (targetAspect != null) {
-            val fitted = fit(width, height, targetAspect)
+            val fitted = fit(width, height, if (turned) 1f / targetAspect else targetAspect)
             width = fitted.first
             height = fitted.second
         }

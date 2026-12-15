@@ -31,6 +31,7 @@ internal class JpegPhotoProcessor(
     private val rotationProvider: () -> Int,
     private val isFrontProvider: () -> Boolean,
     private val previewCropProvider: () -> PreviewCrop? = { null },
+    private val outputTurnProvider: () -> Int = { 0 },
 ) {
     private fun previewFrame(): CameraOverlayFrame? {
         val crop = previewCropProvider() ?: return null
@@ -48,7 +49,11 @@ internal class JpegPhotoProcessor(
     @Volatile
     private var pending: Params? = null
 
+    @Volatile
+    private var pendingTurn = 0
+
     fun setPending(params: Params) {
+        pendingTurn = outputTurnProvider()
         pending = params
     }
 
@@ -90,12 +95,13 @@ internal class JpegPhotoProcessor(
                     }
                     ?.let { rect -> safeCrop(transformed, rect) ?: transformed }
                 ?: transformed
+            val outputBitmap = turned(finalBitmap, pendingTurn)
 
             val writePending = outputStore.create(params.displayName, "image/jpeg")
             pending = writePending
             ImageCompressor.compressToUri(
                 context = context,
-                bitmap = finalBitmap,
+                bitmap = outputBitmap,
                 outputUri = writePending.uri,
                 quality = 95,
                 maxSizeKb = params.maxKb,
@@ -113,6 +119,14 @@ internal class JpegPhotoProcessor(
         }
     }
 }
+private fun turned(src: Bitmap, degrees: Int): Bitmap =
+    if (degrees == 0) {
+        src
+    } else {
+        val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
+        Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+    }
+
 private fun Image.readBytesAndClose(): ByteArray {
     val buf: ByteBuffer = planes[0].buffer
     val bytes = ByteArray(buf.remaining())
