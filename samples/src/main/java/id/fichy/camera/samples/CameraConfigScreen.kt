@@ -56,7 +56,13 @@ import id.fichy.camera.core.api.media.VideoRecordingRequest
 import id.fichy.camera.core.api.result.CameraResult
 import id.fichy.camera.core.api.state.CameraEvent
 import id.fichy.camera.core.api.state.CameraLens
+import id.fichy.camera.core.api.state.FocusState
 import id.fichy.camera.core.ui.CameraPreviewHost
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import id.fichy.camera.core.ui.rememberCameraEngine
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -143,7 +149,30 @@ fun CameraConfigScreen(
             engine = engine,
             config = config,
             modifier = Modifier.fillMaxSize(),
+            overlay = {
+                val focus = state.focus
+                val point = when (focus) {
+                    is FocusState.Focusing -> focus.x to focus.y
+                    is FocusState.Focused -> focus.x to focus.y
+                    is FocusState.Locked -> focus.x to focus.y
+                    else -> null
+                }
+                if (point != null) BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val ring = 64.dp
+                    Box(
+                        Modifier
+                            .offset(maxWidth * point.first - ring / 2, maxHeight * point.second - ring / 2)
+                            .size(ring)
+                            .border(2.dp, if (focus is FocusState.Locked) Color.Yellow else Color.White, CircleShape),
+                    )
+                }
+            },
         )
+
+        if (state.focus is FocusState.Locked) TextButton(
+            onClick = { scope.launch { engine.unlockFocus().report("Unlock fokus") } },
+            modifier = Modifier.align(Alignment.TopStart).statusBarsPadding(),
+        ) { Text("Buka kunci fokus") }
 
         TextButton(
             onClick = { showPanel = !showPanel },

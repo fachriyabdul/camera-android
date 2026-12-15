@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxScope
@@ -90,6 +91,7 @@ fun CameraPreviewHost(
     modifier: Modifier = Modifier,
     autoRequestPermission: Boolean = true,
     pinchToZoom: Boolean = true,
+    tapToFocus: Boolean = true,
     overlayFrameState: CameraOverlayFrameState? = null,
     onPreviewStatusChanged: (CameraPreviewStatus) -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
@@ -101,6 +103,7 @@ fun CameraPreviewHost(
     val latestOnPreviewStatusChanged by rememberUpdatedState(onPreviewStatusChanged)
     var textureView by remember { mutableStateOf<TextureView?>(null) }
     val engineState by engine.state.collectAsState()
+    val scope = rememberCoroutineScope()
     val latestEngineState by rememberUpdatedState(engineState)
 
     val zoomTarget = remember(engine) { MutableSharedFlow<Float>(replay = 0, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST) }
@@ -161,7 +164,26 @@ fun CameraPreviewHost(
         },
         contentAlignment = Alignment.Center,
     ) {
-        Box(modifier = if (previewRatio != null) Modifier.aspectRatio(previewRatio) else Modifier.fillMaxSize()) {
+        val previewModifier = if (previewRatio != null) Modifier.aspectRatio(previewRatio) else Modifier.fillMaxSize()
+        Box(
+            modifier = previewModifier.pointerInput(tapToFocus, engine) {
+                if (!tapToFocus) return@pointerInput
+                detectTapGestures(
+                    onTap = { offset ->
+                        val x = offset.x / size.width
+                        val y = offset.y / size.height
+                        scope.launch { engine.focusAt(x, y) }
+                    },
+                    onLongPress = { offset ->
+                        val x = offset.x / size.width
+                        val y = offset.y / size.height
+                        scope.launch {
+                            if (engine.focusAt(x, y) is CameraResult.Success) engine.lockFocus()
+                        }
+                    },
+                )
+            },
+        ) {
         AndroidView(
             modifier = Modifier
                 .fillMaxSize()

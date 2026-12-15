@@ -228,7 +228,7 @@ CameraPreviewHost(
 
 ## Errors
 
-Failures are values, not exceptions: `CameraResult.Failure(error)` and `CameraEvent.Failure(error)` carry a `CameraError`: `PermissionDenied`, `CameraUnavailable`, `LensUnavailable`, `PreviewUnavailable`, `InvalidConfig`, `StorageUnavailable`, `FileWriteFailed`, `CaptureFailed`, `RecordingStartFailed`, `RecordingStopFailed`, `AlreadyRecording`, `NotRecording`, `MicrophoneUnavailable` and `Unknown(cause)`.
+Failures are values, not exceptions: `CameraResult.Failure(error)` and `CameraEvent.Failure(error)` carry a `CameraError`: `PermissionDenied`, `CameraUnavailable`, `LensUnavailable`, `PreviewUnavailable`, `InvalidConfig`, `StorageUnavailable`, `FileWriteFailed`, `CaptureFailed`, `RecordingStartFailed`, `RecordingStopFailed`, `AlreadyRecording`, `NotRecording`, `MicrophoneUnavailable`, `FocusUnavailable` and `Unknown(cause)`. A `when` over `CameraError` without an `else` branch needs a case for `FocusUnavailable`.
 
 If the camera is taken by another app or disconnects after it opened, a running recording follows `backgroundRecording`, the state becomes `CameraEngineStatus.Failed(CameraUnavailable)`, and a `Failure` event is sent. The preview starts again the next time the host returns to the foreground.
 
@@ -272,6 +272,18 @@ engine.setZoom(2f) // clamped to 1..state.maxZoomRatio
 ```
 
 `state.zoomRatio` and `state.maxZoomRatio` are observable. Zoom also works while recording.
+
+## Focus
+
+Tap-to-focus is on by default (`CameraPreviewHost(tapToFocus = false)` turns it off): a tap focuses on that point and keeps the focus there instead of jumping to other objects, and a long press focuses and locks. You can also drive it yourself with coordinates normalized to the preview (0..1):
+
+```kotlin
+engine.focusAt(0.5f, 0.4f)
+engine.lockFocus()
+engine.unlockFocus()
+```
+
+`state.focus` is a `FocusState`: `Idle`, `Focusing(x, y)`, `Focused(x, y)`, `Locked(x, y)` or `Failed(x, y)`, so you can draw your own indicator in the `overlay` slot. Locking only holds the focus; exposure and white balance stay automatic. The lock and the focus point stay through photos, recording and zoom, and are cleared by `unlockFocus()`, a lens change or when the camera closes. `focusAt` returns `CameraError.FocusUnavailable` when the tap is outside the visible preview or the camera has no focus regions. If the camera cannot focus on the point within 3 seconds, the state becomes `Failed` and the preview goes back to continuous focus.
 
 ## Where files go
 
