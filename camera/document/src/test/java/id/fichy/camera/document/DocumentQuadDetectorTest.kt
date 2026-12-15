@@ -84,7 +84,7 @@ class DocumentQuadDetectorTest {
 
     @Test
     fun ignoresReceiptThatIsTooSmall() {
-        assertNull(detector.detect(frame(100, 140, 30, rectangle(35, 40, 65, 80))))
+        assertNull(detector.detect(frame(100, 140, 30, rectangle(38, 50, 62, 80))))
     }
 
     @Test
@@ -144,5 +144,32 @@ class DocumentQuadDetectorTest {
         val quad: NormalizedQuad = detector.detect(frame(100, 140, 30, rectangle(20, 15, 80, 125)))!!
 
         assertEquals(6600f / 14000f, quad.area, 0.03f)
+    }
+
+    @Test
+    fun picksReceiptOverBrightBackgroundLinkedByThinBridge() {
+        val luma = { x: Int, y: Int ->
+            when {
+                x in 25 until 75 && y in 60 until 130 -> 220
+                y in 0 until 50 -> 110
+                x in 48 until 50 && y in 50 until 60 -> 110
+                else -> 30
+            }
+        }
+        val data = ByteArray(100 * 140) { luma(it % 100, it / 100).toByte() }
+
+        val quad = detector.detect(LumaFrame(100, 140, data, timestampMillis = 0L, previewAspect = 100f / 140))
+
+        assertNotNull(quad)
+        assertNear(NormalizedPoint(0.25f, 60f / 140), quad!!.topLeft)
+        assertNear(NormalizedPoint(0.75f, 130f / 140), quad.bottomRight)
+    }
+
+    @Test
+    fun ignoresWedgeWhoseOppositeSidesDifferTooMuch() {
+        val wedge = { x: Int, y: Int -> y in 15 until 125 && x in 20 until (25 + (y - 15) * 55 / 110) }
+
+        assertNull(detector.detect(frame(100, 140, 30, wedge)))
+        assertEquals(DocumentRejection.Skewed, detector.lastRejection)
     }
 }

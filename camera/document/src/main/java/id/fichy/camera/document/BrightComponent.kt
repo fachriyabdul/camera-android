@@ -8,6 +8,7 @@ import kotlin.math.min
 
 internal class BrightComponent {
     var pixelCount = 0
+    var lumaSum = 0L
     var minX = Int.MAX_VALUE
     var minY = Int.MAX_VALUE
     var maxX = Int.MIN_VALUE
@@ -25,8 +26,9 @@ internal class BrightComponent {
     private var bottomLeftX = 0
     private var bottomLeftY = 0
 
-    fun add(x: Int, y: Int) {
+    fun add(x: Int, y: Int, luma: Int) {
         pixelCount++
+        lumaSum += luma
         minX = min(minX, x)
         minY = min(minY, y)
         maxX = max(maxX, x)
