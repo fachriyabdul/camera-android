@@ -1,6 +1,6 @@
-package id.fichy.camera.receipt
+package id.fichy.camera.document
 
-enum class ReceiptRejection {
+enum class DocumentRejection {
     None,
     LowContrast,
     NoRegion,

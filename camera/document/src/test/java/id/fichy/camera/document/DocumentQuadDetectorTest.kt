@@ -1,4 +1,4 @@
-package id.fichy.camera.receipt
+package id.fichy.camera.document
 
 import id.fichy.camera.core.api.analysis.LumaFrame
 import id.fichy.camera.core.api.analysis.NormalizedPoint
@@ -11,8 +11,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class ReceiptQuadDetectorTest {
-    private val detector = ReceiptQuadDetector()
+class DocumentQuadDetectorTest {
+    private val detector = DocumentQuadDetector()
 
     private fun frame(
         width: Int,
@@ -106,7 +106,7 @@ class ReceiptQuadDetectorTest {
     @Test
     fun ignoresRegionTouchingThreeSidesOfTheFrame() {
         assertNull(detector.detect(frame(100, 140, 30, rectangle(0, 0, 100, 100))))
-        assertEquals(ReceiptRejection.TouchesBorder, detector.lastRejection)
+        assertEquals(DocumentRejection.TouchesBorder, detector.lastRejection)
     }
 
     @Test

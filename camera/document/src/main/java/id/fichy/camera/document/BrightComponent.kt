@@ -1,4 +1,4 @@
-package id.fichy.camera.receipt
+package id.fichy.camera.document
 
 import id.fichy.camera.core.api.analysis.LumaFrame
 import id.fichy.camera.core.api.analysis.NormalizedPoint

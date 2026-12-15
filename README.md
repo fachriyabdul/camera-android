@@ -3,7 +3,7 @@
 [![Maven Central](https://img.shields.io/maven-central/v/id.fichy.camera/camera-core)](https://central.sonatype.com/artifact/id.fichy.camera/camera-core)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-A Camera2-based camera library for Android with a Compose-first API: preview, photo, video, zoom, frame analysis and receipt detection.
+A Camera2-based camera library for Android with a Compose-first API: preview, photo, video, zoom, frame analysis and document detection.
 
 > **Status: 0.x.** The API may still change between releases. Camera flows (preview, capture, recording) are verified manually on devices; only the pure logic (sizing, zoom math, detection, storage) has unit tests.
 
@@ -13,9 +13,9 @@ A Camera2-based camera library for Android with a Compose-first API: preview, ph
 |---|---|
 | `id.fichy.camera:camera-core` | Camera engine, `CameraPreviewView`, capture, recording, zoom, frame analysis. No Compose dependency |
 | `id.fichy.camera:camera-compose` | Compose API: `rememberCameraEngine`, `CameraPreviewHost`, `CameraOverlayFrameState`. Depends on `camera-core` |
-| `id.fichy.camera:camera-receipt` | Optional. Receipt quad detection and stability tracking on top of `camera-core` |
+| `id.fichy.camera:camera-document` | Optional. Document and receipt quad detection and stability tracking on top of `camera-core` |
 
-Requirements: minSdk 24. `camera-compose` and `camera-receipt` need Jetpack Compose.
+Requirements: minSdk 24. `camera-compose` and `camera-document` need Jetpack Compose.
 
 ## Install
 
@@ -23,7 +23,7 @@ Requirements: minSdk 24. `camera-compose` and `camera-receipt` need Jetpack Comp
 dependencies {
     implementation("id.fichy.camera:camera-core:0.4.0")
     implementation("id.fichy.camera:camera-compose:0.4.0")
-    implementation("id.fichy.camera:camera-receipt:0.4.0") // optional
+    implementation("id.fichy.camera:camera-document:0.4.0") // optional
 }
 ```
 
@@ -163,7 +163,7 @@ engine.analysisFrames.collect { frame ->
 }
 ```
 
-Sizes to start from: 240 for receipt detection (what `camera-receipt` is tuned for), around 480 for faces, 720 to 1280 for barcodes, and an RGB frame at your model's input size for object detection. These are starting points, not guarantees; test on your devices.
+Sizes to start from: 240 for receipt detection (what `camera-document` is tuned for), around 480 for faces, 720 to 1280 for barcodes, and an RGB frame at your model's input size for object detection. These are starting points, not guarantees; test on your devices.
 
 ## Photo options
 
@@ -305,23 +305,23 @@ interface PendingCameraOutput {
 
 `create` is blocking and called off the main thread; throw `IOException` or `SecurityException` on failure. The default, `CacheDirOutputStore`, writes to `<cacheDir>/camera`. Pass your own with `rememberCameraEngine(outputStore = MyStore())` or `CameraEngineFactory.create(context, MyStore())`.
 
-## Receipt detection (optional)
+## Document detection (optional)
 
-`camera-receipt` finds a receipt-like quadrilateral in analysis frames and tells you when it has been stable long enough to capture:
+`camera-document` finds a document or receipt-like quadrilateral in analysis frames and tells you when it has been stable long enough to capture:
 
 ```kotlin
-val detector = ReceiptQuadDetector()
+val detector = DocumentQuadDetector()
 val tracker = QuadStabilityTracker()
 
 // CameraConfig(analysis = FrameAnalysisConfig())
 engine.analysisFrames.collect { frame ->
     val quad = detector.detect(frame)
     when (val lock = tracker.update(quad, frame.timestampMillis)) {
-        is ReceiptLock.Locked -> engine.capturePhoto(
+        is DocumentLock.Locked -> engine.capturePhoto(
             PhotoCaptureRequest("receipt.jpg", cropQuad = lock.quad), // perspective-corrected crop
         )
-        is ReceiptLock.Tracking -> { /* lock.progress in 0..1 */ }
-        ReceiptLock.Searching -> Unit
+        is DocumentLock.Tracking -> { /* lock.progress in 0..1 */ }
+        DocumentLock.Searching -> Unit
     }
 }
 ```
@@ -335,7 +335,7 @@ engine.analysisFrames.collect { frame ->
 ## Building
 
 ```
-./gradlew :camera:core:testDebugUnitTest :camera:receipt:testDebugUnitTest
+./gradlew :camera:core:testDebugUnitTest :camera:document:testDebugUnitTest
 ./gradlew :samples:assembleDebug
 ```
 

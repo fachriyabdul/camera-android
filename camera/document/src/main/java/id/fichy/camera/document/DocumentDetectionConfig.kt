@@ -1,6 +1,6 @@
-package id.fichy.camera.receipt
+package id.fichy.camera.document
 
-object ReceiptDetectionConfig {
+object DocumentDetectionConfig {
     const val MIN_AREA_FRACTION = 0.25f
     const val MIN_CONTRAST = 40
     const val MIN_FILL_RATIO = 0.6f

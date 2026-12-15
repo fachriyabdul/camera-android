@@ -1,4 +1,4 @@
-package id.fichy.camera.receipt
+package id.fichy.camera.document
 
 import id.fichy.camera.core.api.analysis.NormalizedPoint
 import id.fichy.camera.core.api.analysis.NormalizedQuad
@@ -23,45 +23,45 @@ class QuadStabilityTrackerTest {
 
     @Test
     fun startsSearching() {
-        assertEquals(ReceiptLock.Searching, tracker.update(null, 0L))
+        assertEquals(DocumentLock.Searching, tracker.update(null, 0L))
     }
 
     @Test
     fun locksOnlyAfterTheStableDuration() {
-        assertTrue(tracker.update(quad(), 0L) is ReceiptLock.Tracking)
-        assertTrue(tracker.update(quad(), 300L) is ReceiptLock.Tracking)
-        assertTrue(tracker.update(quad(), 699L) is ReceiptLock.Tracking)
-        assertTrue(tracker.update(quad(), 700L) is ReceiptLock.Locked)
+        assertTrue(tracker.update(quad(), 0L) is DocumentLock.Tracking)
+        assertTrue(tracker.update(quad(), 300L) is DocumentLock.Tracking)
+        assertTrue(tracker.update(quad(), 699L) is DocumentLock.Tracking)
+        assertTrue(tracker.update(quad(), 700L) is DocumentLock.Locked)
     }
 
     @Test
     fun progressGrowsWhileHolding() {
         tracker.update(quad(), 0L)
 
-        val tracking = tracker.update(quad(), 350L) as ReceiptLock.Tracking
+        val tracking = tracker.update(quad(), 350L) as DocumentLock.Tracking
 
         assertEquals(0.5f, tracking.progress, 0.01f)
     }
 
     @Test
     fun pixelJitterDoesNotRestartTheClock() {
-        var lock: ReceiptLock = ReceiptLock.Searching
+        var lock: DocumentLock = DocumentLock.Searching
         for (step in 0..8) {
             val jitter = if (step % 2 == 0) 0f else 0.03f
             lock = tracker.update(quad(jitter), step * 100L)
         }
 
-        assertTrue(lock is ReceiptLock.Locked)
+        assertTrue(lock is DocumentLock.Locked)
     }
 
     @Test
     fun slowDriftStillLocks() {
-        var lock: ReceiptLock = ReceiptLock.Searching
+        var lock: DocumentLock = DocumentLock.Searching
         for (step in 0..8) {
             lock = tracker.update(quad(step * 0.01f), step * 100L)
         }
 
-        assertTrue(lock is ReceiptLock.Locked)
+        assertTrue(lock is DocumentLock.Locked)
     }
 
     @Test
@@ -70,13 +70,13 @@ class QuadStabilityTrackerTest {
         tracker.update(quad(), 500L)
         tracker.update(quad(0.2f), 600L)
 
-        var lock: ReceiptLock = ReceiptLock.Searching
+        var lock: DocumentLock = DocumentLock.Searching
         for (time in 700L..1_300L step 100L) {
             lock = tracker.update(quad(0.2f), time)
         }
-        assertTrue(lock is ReceiptLock.Tracking)
+        assertTrue(lock is DocumentLock.Tracking)
 
-        assertTrue(tracker.update(quad(0.2f), 1_400L) is ReceiptLock.Locked)
+        assertTrue(tracker.update(quad(0.2f), 1_400L) is DocumentLock.Locked)
     }
 
     @Test
@@ -84,8 +84,8 @@ class QuadStabilityTrackerTest {
         tracker.update(quad(), 0L)
         tracker.update(quad(), 400L)
 
-        assertTrue(tracker.update(null, 700L) is ReceiptLock.Tracking)
-        assertTrue(tracker.update(quad(), 800L) is ReceiptLock.Locked)
+        assertTrue(tracker.update(null, 700L) is DocumentLock.Tracking)
+        assertTrue(tracker.update(quad(), 800L) is DocumentLock.Locked)
     }
 
     @Test
@@ -93,9 +93,9 @@ class QuadStabilityTrackerTest {
         tracker.update(quad(), 0L)
         tracker.update(quad(), 400L)
 
-        assertEquals(ReceiptLock.Searching, tracker.update(null, 1_000L))
+        assertEquals(DocumentLock.Searching, tracker.update(null, 1_000L))
 
-        val restarted = tracker.update(quad(), 1_100L) as ReceiptLock.Tracking
+        val restarted = tracker.update(quad(), 1_100L) as DocumentLock.Tracking
         assertEquals(0f, restarted.progress, 0.01f)
     }
 
@@ -104,6 +104,6 @@ class QuadStabilityTrackerTest {
         tracker.update(quad(), 0L)
         tracker.reset()
 
-        assertTrue(tracker.update(quad(), 800L) is ReceiptLock.Tracking)
+        assertTrue(tracker.update(quad(), 800L) is DocumentLock.Tracking)
     }
 }

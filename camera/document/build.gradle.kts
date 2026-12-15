@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "id.fichy.camera.receipt"
+    namespace = "id.fichy.camera.document"
 }
 
 dependencies {

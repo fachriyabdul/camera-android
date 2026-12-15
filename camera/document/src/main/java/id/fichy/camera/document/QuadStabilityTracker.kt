@@ -1,31 +1,31 @@
-package id.fichy.camera.receipt
+package id.fichy.camera.document
 
 import id.fichy.camera.core.api.analysis.NormalizedQuad
 
-sealed interface ReceiptLock {
-    data object Searching : ReceiptLock
+sealed interface DocumentLock {
+    data object Searching : DocumentLock
 
     data class Tracking(
         val quad: NormalizedQuad,
         val progress: Float,
-    ) : ReceiptLock
+    ) : DocumentLock
 
     data class Locked(
         val quad: NormalizedQuad,
-    ) : ReceiptLock
+    ) : DocumentLock
 }
 
 class QuadStabilityTracker(
-    private val stableMillis: Long = ReceiptDetectionConfig.STABLE_MILLIS,
-    private val lostGraceMillis: Long = ReceiptDetectionConfig.LOST_GRACE_MILLIS,
-    private val stableCornerDistance: Float = ReceiptDetectionConfig.STABLE_CORNER_DISTANCE,
-    private val smoothingWeight: Float = ReceiptDetectionConfig.SMOOTHING_WEIGHT,
+    private val stableMillis: Long = DocumentDetectionConfig.STABLE_MILLIS,
+    private val lostGraceMillis: Long = DocumentDetectionConfig.LOST_GRACE_MILLIS,
+    private val stableCornerDistance: Float = DocumentDetectionConfig.STABLE_CORNER_DISTANCE,
+    private val smoothingWeight: Float = DocumentDetectionConfig.SMOOTHING_WEIGHT,
 ) {
     private var smoothed: NormalizedQuad? = null
     private var stableSinceMillis = 0L
     private var lastSeenMillis = 0L
 
-    fun update(quad: NormalizedQuad?, nowMillis: Long): ReceiptLock {
+    fun update(quad: NormalizedQuad?, nowMillis: Long): DocumentLock {
         if (quad == null) return handleMissing(nowMillis)
 
         val previous = smoothed
@@ -38,9 +38,9 @@ class QuadStabilityTracker(
 
         val heldMillis = nowMillis - stableSinceMillis
         return if (heldMillis >= stableMillis) {
-            ReceiptLock.Locked(current)
+            DocumentLock.Locked(current)
         } else {
-            ReceiptLock.Tracking(current, progressOf(heldMillis))
+            DocumentLock.Tracking(current, progressOf(heldMillis))
         }
     }
 
@@ -50,13 +50,13 @@ class QuadStabilityTracker(
         lastSeenMillis = 0L
     }
 
-    private fun handleMissing(nowMillis: Long): ReceiptLock {
+    private fun handleMissing(nowMillis: Long): DocumentLock {
         val remembered = smoothed
         if (remembered != null && nowMillis - lastSeenMillis <= lostGraceMillis) {
-            return ReceiptLock.Tracking(remembered, progressOf(lastSeenMillis - stableSinceMillis))
+            return DocumentLock.Tracking(remembered, progressOf(lastSeenMillis - stableSinceMillis))
         }
         reset()
-        return ReceiptLock.Searching
+        return DocumentLock.Searching
     }
 
     private fun progressOf(heldMillis: Long): Float =
