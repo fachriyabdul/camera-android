@@ -58,6 +58,15 @@ interface CameraEngine {
         ratio: Float,
     ): CameraResult<Unit>
 
+    suspend fun focusAt(
+        x: Float,
+        y: Float,
+    ): CameraResult<Unit>
+
+    suspend fun lockFocus(): CameraResult<Unit>
+
+    suspend fun unlockFocus(): CameraResult<Unit>
+
     suspend fun getResolutionCapabilities(
         lens: CameraLens,
         streamConfig: CameraStreamConfig = CameraStreamConfig(),

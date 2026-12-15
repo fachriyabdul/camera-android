@@ -280,6 +280,32 @@ internal class Camera2Engine(
             }
         }
 
+    override suspend fun focusAt(x: Float, y: Float): CameraResult<Unit> =
+        focusCommand { graph -> graph.focus.focusAt(x, y) }
+
+    override suspend fun lockFocus(): CameraResult<Unit> =
+        focusCommand { graph -> graph.focus.lock() }
+
+    override suspend fun unlockFocus(): CameraResult<Unit> =
+        focusCommand { graph -> graph.focus.unlock() }
+
+    private suspend fun focusCommand(
+        block: suspend (Camera2EngineGraph) -> CameraResult<Unit>,
+    ): CameraResult<Unit> =
+        operationGate.run {
+            releasedFailure()?.let { return@run it }
+
+            withContext(executionContext.dispatcher) {
+                val graph = activeGraph
+                    ?: return@withContext CameraResult.Failure(CameraError.CameraUnavailable)
+                val status = stateMachine.state.value.status
+                if (status != CameraEngineStatus.Previewing && status != CameraEngineStatus.Recording) {
+                    return@withContext CameraResult.Failure(CameraError.PreviewUnavailable)
+                }
+                block(graph)
+            }
+        }
+
     override suspend fun getResolutionCapabilities(
         lens: CameraLens,
         streamConfig: CameraStreamConfig,
