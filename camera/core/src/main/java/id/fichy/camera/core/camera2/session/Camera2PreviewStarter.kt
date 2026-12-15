@@ -6,7 +6,8 @@ import android.util.Size
 import id.fichy.camera.core.api.config.CropMode
 import id.fichy.camera.core.api.config.FrameAnalysisConfig
 import id.fichy.camera.core.api.state.CameraLens
-import id.fichy.camera.core.sizing.CameraStreamSizeSelector
+import id.fichy.camera.core.sizing.AnalysisSizeSelector
+import id.fichy.camera.core.sizing.outputAspectRatio
 import id.fichy.camera.core.api.config.CameraConfig
 import id.fichy.camera.core.api.result.CameraError
 import id.fichy.camera.core.api.result.CameraResult
@@ -16,9 +17,9 @@ import id.fichy.camera.core.camera2.device.hardwareMaxZoomRatio
 import id.fichy.camera.core.zoom.CameraZoomCalculator
 import id.fichy.camera.core.error.toCameraError
 import id.fichy.camera.core.preview.TexturePreviewRenderer
-import id.fichy.camera.core.sizing.CameraStreamSizeSelector.selectPhotoSize
-import id.fichy.camera.core.sizing.CameraStreamSizeSelector.selectPreviewSize
-import id.fichy.camera.core.sizing.CameraStreamSizeSelector.selectVideoSize
+import id.fichy.camera.core.sizing.PhotoSizeSelector
+import id.fichy.camera.core.sizing.PreviewSizeSelector
+import id.fichy.camera.core.sizing.VideoSizeSelector
 import id.fichy.camera.core.sizing.toOutputAspectRatio
 import id.fichy.camera.core.sizing.toPreviewDisplayRatio
 import id.fichy.camera.core.state.CameraStateStore
@@ -55,17 +56,17 @@ internal class Camera2PreviewStarter(
             val map = requireNotNull(
                 characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP),
             )
-            resources.previewSize = selectPreviewSize(
+            resources.previewSize = PreviewSizeSelector.select(
                 map = map,
                 chars = characteristics,
                 targetAspect = config.streamConfig.previewAspectRatio?.toPreviewDisplayRatio()
                     ?: textureViewController.viewAspect(),
                 displayRotation = textureViewController.displayRotation(),
             )
-            val previewOutputAspect = CameraStreamSizeSelector.outputAspectRatio(resources.previewSize)
+            val previewOutputAspect = outputAspectRatio(resources.previewSize)
             val analysis = config.analysis?.takeIf { config.lens == CameraLens.Back }
             val analysisEnabled = analysis != null
-            resources.photoSize = selectPhotoSize(
+            resources.photoSize = PhotoSizeSelector.select(
                 map = map,
                 preferredAspect = if (analysisEnabled) {
                     previewOutputAspect
@@ -78,12 +79,12 @@ internal class Camera2PreviewStarter(
                 preference = config.streamConfig.photoResolution,
             )
             if (analysis != null) {
-                CameraStreamSizeSelector.selectAnalysisSize(map, resources.previewSize, analysis.targetLongEdge)?.let { size ->
+                AnalysisSizeSelector.select(map, resources.previewSize, analysis.targetLongEdge)?.let { size ->
                     resources.analysisSource = runCatching { analysisSourceFactory(size, analysis) }.getOrNull()
                     resources.analysisSize = size.takeIf { resources.analysisSource != null }
                 }
             }
-            resources.videoSize = selectVideoSize(
+            resources.videoSize = VideoSizeSelector.select(
                 map = map,
                 preferredAspect = config.streamConfig.videoAspectRatio
                     ?.takeIf { config.streamConfig.cropMode == CropMode.None }

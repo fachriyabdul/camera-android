@@ -11,7 +11,7 @@ import id.fichy.camera.core.api.result.CameraResult
 import id.fichy.camera.core.api.state.CameraLens
 import id.fichy.camera.core.camera2.device.CameraLensResolver
 import id.fichy.camera.core.error.toCameraError
-import id.fichy.camera.core.sizing.CameraStreamSizeSelector
+import id.fichy.camera.core.sizing.ResolutionOptionsBuilder
 import id.fichy.camera.core.sizing.toOutputAspectRatio
 import kotlinx.coroutines.CancellationException
 
@@ -35,7 +35,7 @@ internal class ResolutionCapabilitiesQuery(
                         .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
                         ?: return@onEngineThread CameraResult.Failure(CameraError.CameraUnavailable)
                     CameraResult.Success(
-                        CameraStreamSizeSelector.resolutionCapabilities(
+                        ResolutionOptionsBuilder.capabilities(
                             map = map,
                             photoAspect = streamConfig.photoAspectRatio?.toOutputAspectRatio()
                                 ?: CameraAspectRatio.Ratio3x4.toOutputAspectRatio(),
