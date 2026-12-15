@@ -21,9 +21,9 @@ Requirements: minSdk 24. `camera-compose` and `camera-receipt` need Jetpack Comp
 
 ```kotlin
 dependencies {
-    implementation("id.fichy.camera:camera-core:0.3.0")
-    implementation("id.fichy.camera:camera-compose:0.3.0")
-    implementation("id.fichy.camera:camera-receipt:0.3.0") // optional
+    implementation("id.fichy.camera:camera-core:0.4.0")
+    implementation("id.fichy.camera:camera-compose:0.4.0")
+    implementation("id.fichy.camera:camera-receipt:0.4.0") // optional
 }
 ```
 
