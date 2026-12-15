@@ -80,6 +80,7 @@ LaunchedEffect(engine) {
 |---|---|
 | `lens` | `CameraLens.Back` or `CameraLens.Front` |
 | `audioMode` | `RecordingAudioMode.Enabled` records audio (needs `RECORD_AUDIO`) |
+| `backgroundRecording` | `Discard` (default), `Save` or `Pause` a running recording when the preview stops. See [Recording when the preview stops](#recording-when-the-preview-stops) |
 | `analysis` | `null` = off. A `FrameAnalysisConfig(targetLongEdge = 240, maxFps = 12, format = Luma)` emits upright, downscaled frames on `engine.analysisFrames` (back lens only). `format = Rgb` also fills `frame.argb` (ARGB ints, usable with `Bitmap.createBitmap`) |
 | `streamConfig.previewAspectRatio` | `null` = full screen. `3:4`, `9:16` or `Custom` shows the preview in that ratio, centered |
 | `streamConfig.photoAspectRatio` | `null` = follow the preview: the photo is cropped to what the preview shows. Otherwise a fixed ratio |
@@ -220,7 +221,7 @@ CameraPreviewHost(
 
 Failures are values, not exceptions: `CameraResult.Failure(error)` and `CameraEvent.Failure(error)` carry a `CameraError`: `PermissionDenied`, `CameraUnavailable`, `LensUnavailable`, `PreviewUnavailable`, `InvalidConfig`, `StorageUnavailable`, `FileWriteFailed`, `CaptureFailed`, `RecordingStartFailed`, `RecordingStopFailed`, `AlreadyRecording`, `NotRecording`, `MicrophoneUnavailable` and `Unknown(cause)`.
 
-If the camera is taken by another app or disconnects after it opened, a running recording is discarded (`RecordingCanceled`), the state becomes `CameraEngineStatus.Failed(CameraUnavailable)`, and a `Failure` event is sent. The preview starts again the next time the host returns to the foreground.
+If the camera is taken by another app or disconnects after it opened, a running recording follows `backgroundRecording`, the state becomes `CameraEngineStatus.Failed(CameraUnavailable)`, and a `Failure` event is sent. The preview starts again the next time the host returns to the foreground.
 
 ## Without Compose
 
@@ -239,7 +240,19 @@ engine.startRecording(VideoRecordingRequest("video_${System.currentTimeMillis()}
 engine.stopRecording() // CameraResult<CapturedMedia>
 ```
 
-`VideoRecordingRequest` accepts `frameRate`, `bitrate` (`Auto` or `Fixed(bitsPerSecond)`), `maxDurationMs` and `maxFileSizeKb`. Recording stops on its own when a limit is reached and emits `CameraEvent.RecordingSaved` with the reason.
+`VideoRecordingRequest` accepts `frameRate`, `bitrate` (`Auto` or `Fixed(bitsPerSecond)`), `maxDurationMs` and `maxFileSizeKb`. Recording stops on its own when a limit is reached and emits `CameraEvent.RecordingSaved` with the reason. 
+
+### Recording when the preview stops
+
+`CameraConfig.backgroundRecording` decides what happens to a running recording when the preview stops (the app goes to the background, `stopPreview()`) or the camera is taken away:
+
+| Mode | Behavior |
+|---|---|
+| `Discard` (default) | The file is dropped and `RecordingCanceled` is emitted |
+| `Save` | The file is saved and `RecordingSaved` is emitted with `RecordingStopReason.SystemStopped` |
+| `Pause` | The recorder is paused and the camera closed. The next `startPreview` with the same surface and config continues into the same file. Meanwhile `state.recording.isPaused` is `true` and `stopRecording()` or `cancelRecording()` still work |
+
+With `Pause`, the recording is saved instead if `release()` is called, if `startPreview` gets a different surface or config, or if the recording cannot be resumed. If the system kills the process while paused, the MP4 is never finalized and is lost. `release()` with `Save` also saves; with `Discard` it discards. Collect `events` for as long as the engine lives, because a collector that stops with the screen misses these events.
 
 ## Zoom
 

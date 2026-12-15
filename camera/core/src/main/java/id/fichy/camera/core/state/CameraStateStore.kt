@@ -158,6 +158,22 @@ internal class CameraStateStore {
         }
     }
 
+    fun recordingPaused(progress: RecordingProgress) {
+        _state.update { current ->
+            current.copy(recording = progress.copy(isPaused = true))
+        }
+    }
+
+    fun recordingResumed(progress: RecordingProgress) {
+        _state.update { current ->
+            current.copy(
+                status = CameraEngineStatus.Recording,
+                recording = progress.copy(isPaused = false),
+                error = null,
+            )
+        }
+    }
+
     fun recordingElapsed(elapsedDurationMs: Long) {
         _state.update { current ->
             current.copy(
@@ -174,7 +190,7 @@ internal class CameraStateStore {
     ) {
         _state.update { current ->
             current.copy(
-                status = CameraEngineStatus.Previewing,
+                status = current.statusAfterRecording(),
                 recording = null,
                 error = null,
             )
@@ -187,7 +203,7 @@ internal class CameraStateStore {
     ) {
         _state.update { current ->
             current.copy(
-                status = CameraEngineStatus.Previewing,
+                status = current.statusAfterRecording(),
                 recording = null,
                 error = null,
             )
@@ -200,7 +216,7 @@ internal class CameraStateStore {
     suspend fun recordingFailed(error: CameraError) {
         _state.update { current ->
             current.copy(
-                status = CameraEngineStatus.Previewing,
+                status = current.statusAfterRecording(),
                 recording = null,
                 error = error,
             )
@@ -224,4 +240,7 @@ internal class CameraStateStore {
         }
         _events.emit(CameraEvent.Failure(error))
     }
+
+    private fun CameraEngineState.statusAfterRecording(): CameraEngineStatus =
+        if (status == CameraEngineStatus.Recording) CameraEngineStatus.Previewing else status
 }

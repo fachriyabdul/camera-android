@@ -63,4 +63,5 @@ data class RecordingProgress(
     val elapsedDurationMs: Long = 0L,
     val maxDurationMs: Long? = null,
     val maxFileSizeKb: Long? = null,
+    val isPaused: Boolean = false,
 )

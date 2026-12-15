@@ -45,6 +45,7 @@ import id.fichy.camera.core.api.config.CameraConfig
 import id.fichy.camera.core.api.config.CameraResolutionPreference
 import id.fichy.camera.core.api.config.CameraResolutionPreset
 import id.fichy.camera.core.api.config.AnalysisFormat
+import id.fichy.camera.core.api.config.BackgroundRecordingMode
 import id.fichy.camera.core.api.config.CropMode
 import id.fichy.camera.core.api.config.FrameAnalysisConfig
 import id.fichy.camera.core.api.config.PreviewScaleMode
@@ -265,6 +266,13 @@ fun CameraConfigScreen(
                     },
                 )
                 Text("Audio video")
+            }
+            Option("Rekaman saat background") {
+                BackgroundRecordingMode.entries.forEach { mode ->
+                    Chip(mode.name, config.backgroundRecording == mode) {
+                        config = config.copy(backgroundRecording = mode)
+                    }
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Switch(

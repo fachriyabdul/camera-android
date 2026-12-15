@@ -34,21 +34,22 @@ internal class Camera2PreviewStarter(
     private val stateMachine: CameraStateStore,
     private val analysisSourceFactory: (Size, FrameAnalysisConfig) -> AnalysisFrameSource,
     private val onDeviceLost: () -> Unit,
+    private val isRecordingPaused: () -> Boolean,
 ) {
     suspend fun open(config: CameraConfig): CameraResult<Unit> {
         if (!permissionChecker.has(Manifest.permission.CAMERA)) {
-            resources.closeAll()
+            closeResources()
             return failure(CameraError.PermissionDenied)
         }
 
         val id = lensRegistry.idFor(config.lens) ?: run {
-            resources.closeAll()
+            closeResources()
             return failure(CameraError.LensUnavailable)
         }
 
         return try {
             textureViewController.awaitAvailable()
-            resources.closeAll()
+            closeResources()
 
             val characteristics = lensRegistry.characteristics(id)
             val map = requireNotNull(
@@ -107,15 +108,19 @@ internal class Camera2PreviewStarter(
                 }
 
                 is CameraResult.Failure -> {
-                    resources.closeAll()
+                    closeResources()
                     failure(previewResult.error)
                 }
             }
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
-            resources.closeAll()
+            closeResources()
             failure(t.toCameraError(CameraError.CameraUnavailable))
         }
+    }
+
+    private fun closeResources() {
+        if (isRecordingPaused()) resources.closeCamera() else resources.closeAll()
     }
 
     private suspend fun failure(error: CameraError): CameraResult.Failure {

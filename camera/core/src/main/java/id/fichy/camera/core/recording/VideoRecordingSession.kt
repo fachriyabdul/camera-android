@@ -5,6 +5,8 @@ import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.os.Handler
 import android.os.SystemClock
+import android.view.Surface
+import id.fichy.camera.core.api.state.RecordingProgress
 import id.fichy.camera.core.api.config.CameraConfig
 import id.fichy.camera.core.api.config.CropMode
 import id.fichy.camera.core.api.config.PreviewScaleMode
@@ -54,10 +56,13 @@ internal class VideoRecordingSession(
     var recording: Boolean = false
         private set
 
+    var paused: Boolean = false
+        private set
+
+    private val clock = RecordingClock()
     private var activeRequest: VideoRecordingRequest? = null
     private var activeReservation: PendingCameraOutput? = null
     private var activeVisibleRegion: NormalizedRect? = null
-    private var activeStartedAtMs = 0L
     private var ticker: Job? = null
 
     suspend fun startRecording(
@@ -112,32 +117,12 @@ internal class VideoRecordingSession(
                 null
             }
 
-            val device = resources.cameraDevice ?: error("No camera")
-            val previewSurface = textureViewController.surface(resources.previewSize) ?: error("No SurfaceTexture")
-            val recorderSurface = mediaRecorder.surface
-
-            resources.closeSession()
-            val captureRequest = Camera2CaptureRequestFactory.recording(
-                device = device,
-                previewSurface = previewSurface,
-                recorderSurface = recorderSurface,
-                characteristics = characteristicsProvider(),
-                zoomRatio = resources.zoomRatio,
-            )
-            resources.session = sessionFactory.createSession(
-                device = device,
-                targets = Camera2SurfaceTargets.recordingSessionOutputs(
-                    preview = previewSurface,
-                    recorder = recorderSurface,
-                ),
-            )
-            resources.recorderSurface = recorderSurface
-            resources.session?.setRepeatingRequest(captureRequest.build(), null, backgroundHandler)
+            openRecordingSession(mediaRecorder.surface)
             videoPipeline.startRecording()
 
             recording = true
             activeRequest = request
-            activeStartedAtMs = SystemClock.elapsedRealtime()
+            clock.start(SystemClock.elapsedRealtime())
             stateMachine.recordingStarted(request)
             startTicker()
             CameraResult.Success(Unit)
@@ -152,12 +137,74 @@ internal class VideoRecordingSession(
         }
     }
 
-    suspend fun stopRecording(reason: RecordingStopReason): CameraResult<CapturedMedia> {
+    private suspend fun openRecordingSession(recorderSurface: Surface) {
+        val device = resources.cameraDevice ?: error("No camera")
+        val previewSurface = textureViewController.surface(resources.previewSize) ?: error("No SurfaceTexture")
+
+        resources.closeSession()
+        val captureRequest = Camera2CaptureRequestFactory.recording(
+            device = device,
+            previewSurface = previewSurface,
+            recorderSurface = recorderSurface,
+            characteristics = characteristicsProvider(),
+            zoomRatio = resources.zoomRatio,
+        )
+        resources.session = sessionFactory.createSession(
+            device = device,
+            targets = Camera2SurfaceTargets.recordingSessionOutputs(
+                preview = previewSurface,
+                recorder = recorderSurface,
+            ),
+        )
+        resources.recorderSurface = recorderSurface
+        resources.session?.setRepeatingRequest(captureRequest.build(), null, backgroundHandler)
+    }
+
+    fun pauseRecording(): Boolean {
+        if (!recording) return false
+        if (paused) return true
+        if (!videoPipeline.pauseRecording()) return false
+        paused = true
+        clock.pause(SystemClock.elapsedRealtime())
+        ticker?.cancel()
+        ticker = null
+        return true
+    }
+
+    suspend fun resumeRecording() {
+        try {
+            openRecordingSession(requireNotNull(videoPipeline.surface))
+            videoPipeline.resumeRecording()
+            paused = false
+            clock.resume(SystemClock.elapsedRealtime())
+            progress()?.let(stateMachine::recordingResumed)
+            startTicker()
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            stopRecording(RecordingStopReason.SystemStopped)
+        }
+    }
+
+    fun progress(): RecordingProgress? = activeRequest?.let { request ->
+        RecordingProgress(
+            displayName = request.displayName,
+            elapsedDurationMs = elapsedDurationMs(),
+            maxDurationMs = request.maxDurationMs,
+            maxFileSizeKb = request.maxFileSizeKb,
+            isPaused = paused,
+        )
+    }
+
+    suspend fun stopRecording(
+        reason: RecordingStopReason,
+        restorePreview: Boolean = true,
+    ): CameraResult<CapturedMedia> {
         if (!recording) {
             return failure(CameraError.NotRecording)
         }
 
         recording = false
+        paused = false
         ticker?.cancel()
         ticker = null
 
@@ -168,31 +215,30 @@ internal class VideoRecordingSession(
         activeRequest = null
         activeReservation = null
         activeVisibleRegion = null
-        activeStartedAtMs = 0L
 
         try {
             val uri = videoPipeline.stopRecordingAndGetUri()
             if (uri == null || request == null || reservation == null) {
                 reservation?.abort()
-                previewSession.createPreview()
+                if (restorePreview) previewSession.createPreview()
                 stateMachine.recordingFailed(CameraError.RecordingStopFailed)
                 return CameraResult.Failure(CameraError.RecordingStopFailed)
             }
 
             val file = runCatching { reservation.commit() }.getOrNull() ?: run {
                 reservation.abort()
-                previewSession.createPreview()
+                if (restorePreview) previewSession.createPreview()
                 stateMachine.recordingFailed(CameraError.RecordingStopFailed)
                 return CameraResult.Failure(CameraError.RecordingStopFailed)
             }
             val output = file.copy(durationMs = durationMs, visibleRegion = visibleRegion)
 
-            previewSession.createPreview()
+            if (restorePreview) previewSession.createPreview()
             stateMachine.recordingSaved(output, reason)
             return CameraResult.Success(output)
         } catch (t: Throwable) {
             reservation?.abort()
-            previewSession.createPreview()
+            if (restorePreview) previewSession.createPreview()
             if (t is CancellationException) throw t
             val error = t.toCameraError(CameraError.RecordingStopFailed)
             stateMachine.recordingFailed(error)
@@ -200,16 +246,19 @@ internal class VideoRecordingSession(
         }
     }
 
-    suspend fun cancelRecording(emitEvent: Boolean): CameraResult<Unit> {
+    suspend fun cancelRecording(
+        emitEvent: Boolean,
+        restorePreview: Boolean = true,
+    ): CameraResult<Unit> {
         if (!recording) {
             return failure(CameraError.NotRecording)
         }
 
         recording = false
+        paused = false
         ticker?.cancel()
         ticker = null
         activeRequest = null
-        activeStartedAtMs = 0L
 
         try {
             videoPipeline.cancelRecordingAndGetUri()
@@ -218,16 +267,16 @@ internal class VideoRecordingSession(
             activeReservation = null
         }
 
-        previewSession.createPreview()
+        if (restorePreview) previewSession.createPreview()
         stateMachine.recordingCanceled(emitEvent)
         return CameraResult.Success(Unit)
     }
 
     fun resetRecording() {
         recording = false
+        paused = false
         activeRequest = null
         activeReservation = null
-        activeStartedAtMs = 0L
         ticker?.cancel()
         ticker = null
     }
@@ -242,12 +291,7 @@ internal class VideoRecordingSession(
         }
     }
 
-    private fun elapsedDurationMs(): Long =
-        if (activeStartedAtMs == 0L) {
-            0L
-        } else {
-            SystemClock.elapsedRealtime() - activeStartedAtMs
-        }
+    private fun elapsedDurationMs(): Long = clock.elapsed(SystemClock.elapsedRealtime())
 
     private suspend fun failure(error: CameraError): CameraResult.Failure {
         stateMachine.failure(error)

@@ -6,7 +6,14 @@ data class CameraConfig(
     val streamConfig: CameraStreamConfig = CameraStreamConfig(),
     val audioMode: RecordingAudioMode = RecordingAudioMode.Disabled,
     val analysis: FrameAnalysisConfig? = null,
+    val backgroundRecording: BackgroundRecordingMode = BackgroundRecordingMode.Discard,
 )
+
+enum class BackgroundRecordingMode {
+    Discard,
+    Save,
+    Pause,
+}
 
 enum class RecordingAudioMode {
     Disabled,

@@ -38,13 +38,17 @@ internal class Camera2SessionResources(
     }
 
     fun closeAll() {
+        closeCamera()
+        videoPipeline.release()
+    }
+
+    fun closeCamera() {
         closeSession()
         runCatching { cameraDevice?.close() }
         cameraDevice = null
         runCatching { imageReader?.close() }
         imageReader = null
         closeAnalysis()
-        videoPipeline.release()
         previewSize = Size(0, 0)
         photoSize = Size(0, 0)
         videoSize = null

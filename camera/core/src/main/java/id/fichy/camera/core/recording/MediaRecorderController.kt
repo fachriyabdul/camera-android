@@ -5,6 +5,7 @@ import android.media.MediaRecorder
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Size
+import android.view.Surface
 import id.fichy.camera.core.api.state.RecordingStopReason
 import java.io.IOException
 
@@ -75,6 +76,15 @@ internal class MediaRecorderController(
 
     fun startRecording() {
         mediaRecorder?.start()
+    }
+
+    val surface: Surface?
+        get() = mediaRecorder?.surface
+
+    fun pauseRecording(): Boolean = runCatching { requireNotNull(mediaRecorder).pause() }.isSuccess
+
+    fun resumeRecording() {
+        requireNotNull(mediaRecorder).resume()
     }
 
     fun stopRecordingAndGetUri(): Uri? {

@@ -131,6 +131,7 @@ internal class Camera2EngineGraph(
         previewSession = previewSession,
         stateMachine = stateMachine,
         onDeviceLost = onDeviceLost,
+        isRecordingPaused = { recordingCoordinator.paused },
         analysisSourceFactory = { size, analysis ->
             AnalysisFrameSource(
                 size = size,

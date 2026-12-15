@@ -5,6 +5,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import id.fichy.camera.core.api.analysis.LumaFrame
 import id.fichy.camera.core.api.config.CameraAspectRatio
+import id.fichy.camera.core.api.config.BackgroundRecordingMode
 import id.fichy.camera.core.api.config.CameraConfig
 import id.fichy.camera.core.api.config.CameraResolutionCapabilities
 import id.fichy.camera.core.api.config.CameraStreamConfig
@@ -30,6 +31,7 @@ import id.fichy.camera.core.sizing.toOutputAspectRatio
 import id.fichy.camera.core.state.CameraStateStore
 import id.fichy.camera.core.api.storage.CameraOutputStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -54,6 +56,7 @@ internal class Camera2Engine(
     private var activeGraph: Camera2EngineGraph? = null
     private var activeSurface: CameraPreviewSurface? = null
     private var cameraConfig = CameraConfig()
+    private var requestedConfig: CameraConfig? = null
     private var released = false
 
     override val state: StateFlow<CameraEngineState> = stateMachine.state
@@ -72,26 +75,41 @@ internal class Camera2Engine(
         operationGate.run {
             releasedFailure()?.let { return@run it }
 
-            cameraConfig = config
+            val resume = withContext(executionContext.dispatcher) {
+                prepareInterruptedRecording(config, previewSurface)
+            }
+            requestedConfig = config
+            if (!resume) cameraConfig = config
             val graph = withContext(executionContext.dispatcher) {
                 graphFor(previewSurface)
             }
-            stateMachine.starting(config, graph.lensRegistry.availableLenses())
+            stateMachine.starting(cameraConfig, graph.lensRegistry.availableLenses())
 
             withContext(executionContext.dispatcher) {
-                graph.previewStarter.open(cameraConfig)
+                val result = graph.previewStarter.open(cameraConfig)
+                if (resume) {
+                    if (result is CameraResult.Success) {
+                        graph.recordingCoordinator.resumeRecording()
+                    } else {
+                        showPausedRecording()
+                    }
+                }
+                result
             }
         }
 
     override suspend fun stopPreview(): CameraResult<Unit> =
-        operationGate.run {
-            if (released) return@run CameraResult.Success(Unit)
+        withContext(NonCancellable) {
+            operationGate.run {
+                if (released) return@run CameraResult.Success(Unit)
 
-            withContext(executionContext.dispatcher) {
-                val lenses = activeGraph?.lensRegistry?.availableLenses().orEmpty()
-                stopInternal()
-                stateMachine.idle(cameraConfig, lenses)
-                CameraResult.Success(Unit)
+                withContext(executionContext.dispatcher) {
+                    val lenses = activeGraph?.lensRegistry?.availableLenses().orEmpty()
+                    stopInternal(releasing = false)
+                    stateMachine.idle(cameraConfig, lenses)
+                    showPausedRecording()
+                    CameraResult.Success(Unit)
+                }
             }
         }
 
@@ -356,24 +374,26 @@ internal class Camera2Engine(
         }
 
     override suspend fun release(): CameraResult<Unit> =
-        operationGate.run {
-            if (released) return@run CameraResult.Success(Unit)
+        withContext(NonCancellable) {
+            operationGate.run {
+                if (released) return@run CameraResult.Success(Unit)
 
-            released = true
-            val result = try {
-                withContext(executionContext.dispatcher) {
-                    val lenses = activeGraph?.lensRegistry?.availableLenses().orEmpty()
-                    stopInternal()
-                    stateMachine.idle(cameraConfig, lenses)
-                    CameraResult.Success(Unit)
+                released = true
+                val result = try {
+                    withContext(executionContext.dispatcher) {
+                        val lenses = activeGraph?.lensRegistry?.availableLenses().orEmpty()
+                        stopInternal(releasing = true)
+                        stateMachine.idle(cameraConfig, lenses)
+                        CameraResult.Success(Unit)
+                    }
+                } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
+                    CameraResult.Failure(t.toCameraError(CameraError.CameraUnavailable))
                 }
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                CameraResult.Failure(t.toCameraError(CameraError.CameraUnavailable))
-            }
 
-            executionContext.shutdown()
-            result
+                executionContext.shutdown()
+                result
+            }
         }
 
     private fun graphFor(surface: CameraPreviewSurface): Camera2EngineGraph {
@@ -422,24 +442,58 @@ internal class Camera2Engine(
                 if (released || activeGraph !== graph) return@run
                 if (status == CameraEngineStatus.Idle || status is CameraEngineStatus.Failed) return@run
                 withContext(executionContext.dispatcher) {
-                    if (graph.recordingCoordinator.recording) {
-                        graph.recordingCoordinator.cancelRecording(emitEvent = true)
+                    interruptRecording(graph, releasing = false)
+                    if (graph.recordingCoordinator.paused) {
+                        graph.resources.closeCamera()
+                    } else {
+                        graph.resources.closeAll()
                     }
-                    graph.resources.closeAll()
                     failure(CameraError.CameraUnavailable, terminal = true)
+                    showPausedRecording()
                 }
             }
         }
     }
 
-    private suspend fun stopInternal() {
+    private suspend fun prepareInterruptedRecording(
+        config: CameraConfig,
+        previewSurface: CameraPreviewSurface,
+    ): Boolean {
+        val coordinator = activeGraph?.recordingCoordinator?.takeIf { it.recording } ?: return false
+        val resume = coordinator.paused && activeSurface == previewSurface && requestedConfig == config
+        if (!resume) coordinator.stopRecording(RecordingStopReason.SystemStopped, restorePreview = false)
+        return resume
+    }
+
+    private suspend fun interruptRecording(graph: Camera2EngineGraph, releasing: Boolean) {
+        val coordinator = graph.recordingCoordinator
+        if (!coordinator.recording) return
+        val save = when (cameraConfig.backgroundRecording) {
+            BackgroundRecordingMode.Discard -> {
+                coordinator.cancelRecording(emitEvent = true, restorePreview = false)
+                false
+            }
+
+            BackgroundRecordingMode.Save -> true
+            BackgroundRecordingMode.Pause -> releasing || !coordinator.pauseRecording()
+        }
+        if (save) coordinator.stopRecording(RecordingStopReason.SystemStopped, restorePreview = false)
+    }
+
+    private fun showPausedRecording() {
+        activeGraph?.recordingCoordinator?.takeIf { it.paused }?.progress()?.let(stateMachine::recordingPaused)
+    }
+
+    private suspend fun stopInternal(releasing: Boolean) {
         val graph = activeGraph ?: return
 
         stateMachine.stopping()
         graph.textureViewController.clearListener()
 
-        if (graph.recordingCoordinator.recording) {
-            graph.recordingCoordinator.cancelRecording(emitEvent = true)
+        interruptRecording(graph, releasing)
+        if (graph.recordingCoordinator.paused) {
+            graph.resources.closeCamera()
+            return
         }
 
         graph.resources.closeAll()
