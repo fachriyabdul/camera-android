@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.Executor
 import kotlin.math.max
 
@@ -20,6 +21,7 @@ internal class TexturePreviewRenderer(
     private val textureView: TextureView,
     private val mainExecutor: Executor,
     private val onTextureDestroyed: () -> Unit,
+    private val availableTimeoutMs: Long = AVAILABLE_TIMEOUT_MS,
 ) {
     private var latestPreviewSize = Size(0, 0)
     private var latestPreviewScaleMode = PreviewScaleMode.Cover
@@ -32,8 +34,13 @@ internal class TexturePreviewRenderer(
 
     private var delegateListener: TextureView.SurfaceTextureListener? = null
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun awaitAvailable() {
+        withTimeoutOrNull(availableTimeoutMs) { awaitViewReady() }
+            ?: throw IllegalStateException("Preview surface not available")
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun awaitViewReady() {
         withContext(Dispatchers.Main.immediate) {
             suspendCancellableCoroutine { cont ->
                 val listener = object : TextureView.SurfaceTextureListener {
@@ -196,5 +203,8 @@ internal class TexturePreviewRenderer(
 
     private val TextureView.isReady: Boolean
         get() = isAvailable && width > 0 && height > 0
-}
 
+    private companion object {
+        const val AVAILABLE_TIMEOUT_MS = 10_000L
+    }
+}

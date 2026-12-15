@@ -54,6 +54,8 @@ internal class MediaRecorderController(
         mr.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
         if (audioEnabled) {
             mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            mr.setAudioSamplingRate(AUDIO_SAMPLING_RATE)
+            mr.setAudioEncodingBitRate(AUDIO_BIT_RATE)
         }
         orientationHint = orientationHintProvider()
         mr.setOrientationHint(orientationHint)
@@ -121,5 +123,9 @@ internal class MediaRecorderController(
         outputFileDescriptor = null
         mediaRecorder = null
     }
-}
 
+    private companion object {
+        const val AUDIO_SAMPLING_RATE = 44_100
+        const val AUDIO_BIT_RATE = 128_000
+    }
+}
