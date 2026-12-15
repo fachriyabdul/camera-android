@@ -2,36 +2,13 @@ package id.fichy.camera.samples
 
 import android.os.SystemClock
 import id.fichy.camera.core.api.analysis.LumaFrame
-import id.fichy.camera.core.api.analysis.NormalizedQuad
 import id.fichy.camera.document.DocumentLock
-import id.fichy.camera.document.DocumentQuadDetector
 import id.fichy.camera.document.QuadStabilityTracker
 import id.fichy.camera.document.ml.OnnxDocumentQuadDetector
-
-internal interface QuadSource {
-    fun detect(frame: LumaFrame): NormalizedQuad?
-    val reason: String
-    val touchedSides: String
-}
-
-internal class ClassicQuadSource : QuadSource {
-    private val detector = DocumentQuadDetector()
-
-    override fun detect(frame: LumaFrame): NormalizedQuad? = detector.detect(frame)
-    override val reason: String get() = detector.lastRejection.toString()
-    override val touchedSides: String get() = detector.lastTouchedSides
-}
-
-internal class MlQuadSource(private val detector: OnnxDocumentQuadDetector) : QuadSource {
-    override fun detect(frame: LumaFrame): NormalizedQuad? = detector.detect(frame)
-    override val reason: String get() = detector.lastRejection.toString()
-    override val touchedSides: String get() = ""
-}
 
 internal data class ScanSnapshot(
     val lock: DocumentLock,
     val rejection: String,
-    val touchedSides: String,
     val frameWidth: Int,
     val frameHeight: Int,
     val previewAspect: Float,
@@ -39,17 +16,16 @@ internal data class ScanSnapshot(
     val timestamp: Long,
 )
 
-internal class DocumentScanner(private val source: QuadSource) {
+internal class DocumentScanner(private val detector: OnnxDocumentQuadDetector?) {
     private val tracker = QuadStabilityTracker()
 
     fun scan(frame: LumaFrame): ScanSnapshot {
         val started = SystemClock.elapsedRealtime()
-        val quad = source.detect(frame)
+        val quad = detector?.detect(frame)
         val lock = tracker.update(quad, frame.timestampMillis)
         return ScanSnapshot(
             lock = lock,
-            rejection = source.reason,
-            touchedSides = source.touchedSides,
+            rejection = detector?.lastRejection?.toString() ?: MODEL_MISSING,
             frameWidth = frame.width,
             frameHeight = frame.height,
             previewAspect = frame.previewAspect,
@@ -59,6 +35,10 @@ internal class DocumentScanner(private val source: QuadSource) {
     }
 
     fun reset() = tracker.reset()
+
+    private companion object {
+        const val MODEL_MISSING = "model tidak ada"
+    }
 }
 
 internal fun ScanSnapshot.describe(): String {
@@ -67,6 +47,5 @@ internal fun ScanSnapshot.describe(): String {
         is DocumentLock.Tracking -> "Melacak ${(current.progress * 100).toInt()}%"
         DocumentLock.Searching -> "Mencari ($rejection)"
     }
-    val sides = if (touchedSides.isEmpty()) "" else " sisi $touchedSides"
-    return "$state$sides | ${frameWidth}x$frameHeight $millis ms"
+    return "$state | ${frameWidth}x$frameHeight $millis ms"
 }

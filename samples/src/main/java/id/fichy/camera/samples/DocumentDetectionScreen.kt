@@ -57,14 +57,9 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val mlDetector = remember(context) { loadMlDetector(context) }
     DisposableEffect(mlDetector) { onDispose { mlDetector?.close() } }
-    var useMl by remember { mutableStateOf(false) }
-    val scanner = remember(useMl, mlDetector) {
-        DocumentScanner(if (useMl && mlDetector != null) MlQuadSource(mlDetector) else ClassicQuadSource())
-    }
+    val scanner = remember(mlDetector) { DocumentScanner(mlDetector) }
     val focusThrottle = remember { FocusThrottle() }
-    val config = remember(useMl) {
-        CameraConfig(analysis = FrameAnalysisConfig(format = if (useMl) AnalysisFormat.Rgb else AnalysisFormat.Luma))
-    }
+    val config = remember { CameraConfig(analysis = FrameAnalysisConfig(format = AnalysisFormat.Rgb)) }
 
     var snapshot by remember { mutableStateOf<ScanSnapshot?>(null) }
     var autoCapture by remember { mutableStateOf(false) }
@@ -167,10 +162,7 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
                     },
                 ) { Text("Ambil") }
                 Text("Otomatis", style = MaterialTheme.typography.labelMedium)
-                Switch(checked = autoCapture, onCheckedChange = { autoCapture = it })
-                Text(if (mlDetector == null) "ML (model tidak ada)" else "ML", style = MaterialTheme.typography.labelMedium)
-                Switch(checked = useMl, enabled = mlDetector != null, onCheckedChange = { useMl = it })
-            }
+                Switch(checked = autoCapture, onCheckedChange = { autoCapture = it })            }
         }
     }
 }

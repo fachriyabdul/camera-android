@@ -13,7 +13,7 @@ A Camera2-based camera library for Android with a Compose-first API: preview, ph
 |---|---|
 | `id.fichy.camera:camera-core` | Camera engine, `CameraPreviewView`, capture, recording, zoom, frame analysis. No Compose dependency |
 | `id.fichy.camera:camera-compose` | Compose API: `rememberCameraEngine`, `CameraPreviewHost`, `CameraOverlayFrameState`. Depends on `camera-core` |
-| `id.fichy.camera:camera-document` | Optional. Document and receipt quad detection (classic and learned with ONNX Runtime) and stability tracking on top of `camera-core` |
+| `id.fichy.camera:camera-document` | Optional. Learned document and receipt quad detection (ONNX Runtime) and stability tracking on top of `camera-core` |
 
 Requirements: minSdk 24. `camera-compose` and `camera-document` need Jetpack Compose.
 
@@ -307,13 +307,13 @@ interface PendingCameraOutput {
 
 ## Document detection (optional)
 
-`camera-document` finds a document or receipt-like quadrilateral in analysis frames and tells you when it has been stable long enough to capture:
+`camera-document` finds a document or receipt quadrilateral in analysis frames with a learned corner model and tells you when it has been stable long enough to capture. It runs on ONNX Runtime and needs RGB analysis frames and a four-corner heatmap model in ONNX format that you bundle yourself (the library ships no model; check the model's license before redistributing it):
 
 ```kotlin
-val detector = DocumentQuadDetector()
+val detector = OnnxDocumentQuadDetector(context.assets.open("corner_model.onnx").use { it.readBytes() })
 val tracker = QuadStabilityTracker()
 
-// CameraConfig(analysis = FrameAnalysisConfig())
+// CameraConfig(analysis = FrameAnalysisConfig(format = AnalysisFormat.Rgb))
 engine.analysisFrames.collect { frame ->
     val quad = detector.detect(frame)
     when (val lock = tracker.update(quad, frame.timestampMillis)) {
@@ -326,22 +326,11 @@ engine.analysisFrames.collect { frame ->
 }
 ```
 
+`detect` returns `null` when fewer than three corners are found with enough confidence, the quad is not convex or it is too small; `lastRejection` tells which. With three confident corners the fourth is completed as a parallelogram, so a hand covering one corner does not lose the document. Call `close()` when done.
+
+The module depends on ONNX Runtime (about 59 MB as an AAR across all ABIs; far less per ABI in a split APK).
+
 `QuadViewMapper` helps draw the quad over the preview.
-
-### Learned detector (optional)
-
-`camera-document` also provides `OnnxDocumentQuadDetector`, a drop-in alternative to `DocumentQuadDetector` for backgrounds that blend with the document. It needs RGB analysis frames and a four-corner heatmap model in ONNX format that you bundle yourself (the library ships no model; check the model's license before redistributing it):
-
-```kotlin
-val detector = OnnxDocumentQuadDetector(context.assets.open("corner_model.onnx").use { it.readBytes() })
-
-// CameraConfig(analysis = FrameAnalysisConfig(format = AnalysisFormat.Rgb))
-engine.analysisFrames.collect { frame ->
-    val quad = detector.detect(frame)
-}
-```
-
-`detect` returns `null` when a corner is missing or weak, the quad is not convex or is too small; `lastRejection` tells which. Call `close()` when done. The module depends on ONNX Runtime (about 59 MB as an AAR across all ABIs; far less per ABI in a split APK), so it is part of the app even if you only use the classic detector.
 
 ## Sample app
 
