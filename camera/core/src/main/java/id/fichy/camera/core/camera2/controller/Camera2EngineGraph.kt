@@ -7,6 +7,7 @@ import id.fichy.camera.core.camera2.session.AnalysisFrameSource
 import id.fichy.camera.core.camera2.session.Camera2SessionFactory
 import id.fichy.camera.core.camera2.session.Camera2SessionResources
 import id.fichy.camera.core.camera2.session.Camera2PreviewStarter
+import id.fichy.camera.core.camera2.session.FocusController
 import id.fichy.camera.core.camera2.session.PreviewSessionController
 import id.fichy.camera.core.capture.PhotoCaptureSession
 import id.fichy.camera.core.capture.outputDeviceDegrees
@@ -112,6 +113,14 @@ internal class Camera2EngineGraph(
         backgroundHandler = executionContext.backgroundHandler,
         characteristicsProvider = { lensRegistry.characteristics(cameraConfigProvider().lens) },
         streamConfigProvider = { cameraConfigProvider().streamConfig },
+    )
+    val focus = FocusController(
+        resources = resources,
+        previewSession = previewSession,
+        textureViewController = textureViewController,
+        characteristicsProvider = { lensRegistry.characteristics(cameraConfigProvider().lens) },
+        isFront = { cameraConfigProvider().lens == CameraLens.Front },
+        stateMachine = stateMachine,
     )
     val photoCapture = PhotoCaptureSession(
         context = context,

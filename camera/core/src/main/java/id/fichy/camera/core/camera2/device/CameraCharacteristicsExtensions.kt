@@ -16,3 +16,8 @@ internal fun CameraCharacteristics.hardwareLevel(): Int =
 
 internal fun CameraCharacteristics.isFrontFacing(): Boolean =
     get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
+
+internal fun CameraCharacteristics.supportsFocusRegion(): Boolean =
+    (get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0 &&
+        get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+            ?.contains(CameraCharacteristics.CONTROL_AF_MODE_AUTO) == true
