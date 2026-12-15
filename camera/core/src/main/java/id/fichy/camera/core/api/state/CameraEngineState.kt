@@ -10,6 +10,7 @@ data class CameraEngineState(
     val streamConfig: CameraStreamConfig = CameraStreamConfig(),
     val resolvedStreamSizes: CameraResolvedStreamSizes = CameraResolvedStreamSizes(),
     val zoomRatio: Float = 1f,
+    val focus: FocusState = FocusState.Idle,
     val maxZoomRatio: Float = 1f,
     val recording: RecordingProgress? = null,
     val actionInProgress: Boolean = false,

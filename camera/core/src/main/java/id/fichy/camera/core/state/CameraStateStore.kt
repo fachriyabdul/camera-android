@@ -3,6 +3,7 @@ package id.fichy.camera.core.state
 import id.fichy.camera.core.api.result.CameraError
 import id.fichy.camera.core.api.state.CameraEvent
 import id.fichy.camera.core.api.state.CameraLens
+import id.fichy.camera.core.api.state.FocusState
 import id.fichy.camera.core.api.media.CapturedMedia
 import id.fichy.camera.core.api.config.CameraConfig
 import id.fichy.camera.core.api.config.CameraResolvedStreamSizes
@@ -112,9 +113,14 @@ internal class CameraStateStore {
                 maxZoomRatio = maxZoomRatio,
                 zoomRatio = zoomRatio,
                 recording = null,
+                focus = FocusState.Idle,
                 error = null,
             )
         }
+    }
+
+    fun focusChanged(focus: FocusState) {
+        _state.update { current -> current.copy(focus = focus) }
     }
 
     fun zoomChanged(ratio: Float) {

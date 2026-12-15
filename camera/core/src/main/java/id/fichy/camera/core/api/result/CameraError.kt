@@ -28,6 +28,8 @@ sealed interface CameraError {
 
     data object MicrophoneUnavailable : CameraError
 
+    data object FocusUnavailable : CameraError
+
     data class Unknown(
         val cause: Throwable? = null,
     ) : CameraError
