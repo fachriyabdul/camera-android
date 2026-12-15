@@ -4,6 +4,8 @@ import android.content.Context
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CaptureFailure
+import android.hardware.camera2.CaptureRequest
 import android.media.ImageReader
 import android.os.Handler
 import id.fichy.camera.core.api.media.CapturedMedia
@@ -13,28 +15,25 @@ import id.fichy.camera.core.api.result.CameraResult
 import id.fichy.camera.core.camera2.session.Camera2CaptureRequestFactory
 import id.fichy.camera.core.camera2.session.Camera2SessionFactory
 import id.fichy.camera.core.camera2.session.Camera2SessionResources
-import id.fichy.camera.core.camera2.session.Camera2SurfaceTargets
 import id.fichy.camera.core.camera2.session.PreviewSessionController
 import id.fichy.camera.core.error.toCameraError
 import id.fichy.camera.core.preview.TexturePreviewRenderer
 import id.fichy.camera.core.state.CameraStateStore
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import android.hardware.camera2.CaptureFailure
-import android.hardware.camera2.CaptureRequest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 internal class PhotoCaptureSession(
     private val context: Context,
-    private val textureViewController: TexturePreviewRenderer,
+    textureViewController: TexturePreviewRenderer,
     private val resources: Camera2SessionResources,
-    private val sessionFactory: Camera2SessionFactory,
+    sessionFactory: Camera2SessionFactory,
     private val backgroundHandler: Handler,
     private val scope: CoroutineScope,
     private val imagePipeline: JpegPhotoProcessor,
@@ -42,8 +41,14 @@ internal class PhotoCaptureSession(
     private val previewSession: PreviewSessionController,
     private val characteristicsProvider: () -> CameraCharacteristics?,
 ) {
+    private val sessionOpener = PhotoSessionOpener(
+        resources = resources,
+        textureViewController = textureViewController,
+        sessionFactory = sessionFactory,
+        backgroundHandler = backgroundHandler,
+        characteristicsProvider = characteristicsProvider,
+    )
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun capture(
         request: PhotoCaptureRequest,
         device: CameraDevice,
@@ -52,57 +57,8 @@ internal class PhotoCaptureSession(
 
         val result = try {
             val reader = newStillReader()
-            val photoSession = createPhotoSession(device, reader)
-            withTimeout(CAPTURE_TIMEOUT_MS) { suspendCancellableCoroutine<CameraResult<CapturedMedia>> { cont ->
-                imagePipeline.setPending(
-                    JpegPhotoProcessor.Params(
-                        displayName = request.displayName,
-                        maxKb = request.maxFileSizeKb,
-                        cropQuad = request.cropQuad,
-                        onResult = { uriResult ->
-                            val cameraResult = uriResult.fold(
-                                onSuccess = { media -> CameraResult.Success(media) },
-                                onFailure = { error ->
-                                    CameraResult.Failure(error.toCameraError(CameraError.FileWriteFailed))
-                                },
-                            )
-                            if (cont.isActive) {
-                                cont.resume(cameraResult) { _, _, _ -> }
-                            }
-                        },
-                    ),
-                )
-
-                try {
-                    val captureRequest = Camera2CaptureRequestFactory.still(
-                        device = device,
-                        imageSurface = reader.surface,
-                        characteristics = characteristicsProvider(),
-                        zoomRatio = resources.zoomRatio,
-                        focus = resources.focus,
-                    )
-                    photoSession.stopRepeating()
-                    photoSession.capture(
-                        captureRequest.build(),
-                        object : CameraCaptureSession.CaptureCallback() {
-                            override fun onCaptureFailed(
-                                session: CameraCaptureSession,
-                                request: CaptureRequest,
-                                failure: CaptureFailure,
-                            ) {
-                                if (cont.isActive) {
-                                    cont.resume(CameraResult.Failure(CameraError.CaptureFailed)) { _, _, _ -> }
-                                }
-                            }
-                        },
-                        backgroundHandler,
-                    )
-                } catch (t: Throwable) {
-                    if (cont.isActive) {
-                        cont.resume(CameraResult.Failure(t.toCameraError(CameraError.CaptureFailed))) { _, _, _ -> }
-                    }
-                }
-            } }
+            val photoSession = sessionOpener.open(device, reader)
+            awaitPhoto(request, device, reader, photoSession)
         } catch (t: TimeoutCancellationException) {
             CameraResult.Failure(CameraError.CaptureFailed)
         } catch (t: Throwable) {
@@ -121,30 +77,71 @@ internal class PhotoCaptureSession(
         return result
     }
 
-    private suspend fun createPhotoSession(
+    private suspend fun awaitPhoto(
+        request: PhotoCaptureRequest,
         device: CameraDevice,
         reader: ImageReader,
-    ): CameraCaptureSession {
-        val previewSurface = textureViewController.surface(resources.previewSize)
-            ?: error("No SurfaceTexture")
-        val previewRequest = Camera2CaptureRequestFactory.preview(
+        photoSession: CameraCaptureSession,
+    ): CameraResult<CapturedMedia> =
+        withTimeout(CAPTURE_TIMEOUT_MS) {
+            suspendCancellableCoroutine { cont ->
+                imagePipeline.setPending(processorParams(request) { cont.finish(it) })
+                try {
+                    triggerStill(device, reader, photoSession) { cont.finish(CameraResult.Failure(CameraError.CaptureFailed)) }
+                } catch (t: Throwable) {
+                    cont.finish(CameraResult.Failure(t.toCameraError(CameraError.CaptureFailed)))
+                }
+            }
+        }
+
+    private fun processorParams(
+        request: PhotoCaptureRequest,
+        onResult: (CameraResult<CapturedMedia>) -> Unit,
+    ) = JpegPhotoProcessor.Params(
+        displayName = request.displayName,
+        maxKb = request.maxFileSizeKb,
+        cropQuad = request.cropQuad,
+        onResult = { uriResult ->
+            onResult(
+                uriResult.fold(
+                    onSuccess = { media -> CameraResult.Success(media) },
+                    onFailure = { error -> CameraResult.Failure(error.toCameraError(CameraError.FileWriteFailed)) },
+                ),
+            )
+        },
+    )
+
+    private fun triggerStill(
+        device: CameraDevice,
+        reader: ImageReader,
+        photoSession: CameraCaptureSession,
+        onCaptureFailed: () -> Unit,
+    ) {
+        val captureRequest = Camera2CaptureRequestFactory.still(
             device = device,
-            previewSurface = previewSurface,
+            imageSurface = reader.surface,
             characteristics = characteristicsProvider(),
             zoomRatio = resources.zoomRatio,
             focus = resources.focus,
         )
-        resources.closeSession()
-        return sessionFactory.createSession(
-            device = device,
-            targets = Camera2SurfaceTargets.photoSessionOutputs(
-                preview = previewSurface,
-                still = reader.surface,
-            ),
-        ).also { session ->
-            resources.session = session
-            session.setRepeatingRequest(previewRequest.build(), null, backgroundHandler)
-        }
+        photoSession.stopRepeating()
+        photoSession.capture(
+            captureRequest.build(),
+            object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureFailed(
+                    session: CameraCaptureSession,
+                    request: CaptureRequest,
+                    failure: CaptureFailure,
+                ) {
+                    onCaptureFailed()
+                }
+            },
+            backgroundHandler,
+        )
+    }
+
+    private fun CancellableContinuation<CameraResult<CapturedMedia>>.finish(result: CameraResult<CapturedMedia>) {
+        if (isActive) resume(result) { _, _, _ -> }
     }
 
     private fun newStillReader(): ImageReader {
@@ -161,12 +158,12 @@ internal class PhotoCaptureSession(
         }
     }
 
-    private companion object {
-        const val CAPTURE_TIMEOUT_MS = 15_000L
-    }
-
     private fun closeStillReader() {
         runCatching { resources.imageReader?.close() }
         resources.imageReader = null
+    }
+
+    private companion object {
+        const val CAPTURE_TIMEOUT_MS = 15_000L
     }
 }
