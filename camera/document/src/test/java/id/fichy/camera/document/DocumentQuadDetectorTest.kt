@@ -115,8 +115,8 @@ class DocumentQuadDetectorTest {
     }
 
     @Test
-    fun ignoresSquareShape() {
-        assertNull(detector.detect(frame(100, 140, 30, rectangle(20, 30, 80, 90))))
+    fun acceptsNearlySquareReceipt() {
+        assertNotNull(detector.detect(frame(100, 140, 30, rectangle(20, 30, 80, 92))))
     }
 
     @Test

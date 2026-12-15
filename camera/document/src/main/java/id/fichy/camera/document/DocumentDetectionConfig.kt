@@ -4,7 +4,7 @@ object DocumentDetectionConfig {
     const val MIN_AREA_FRACTION = 0.08f
     const val MIN_CONTRAST = 40
     const val MIN_FILL_RATIO = 0.6f
-    const val MIN_ASPECT = 1.1f
+    const val MIN_ASPECT = 1.0f
     const val MAX_ASPECT = 6f
     const val BORDER_MARGIN = 0.015f
     const val MAX_TOUCHED_SIDES = 2
