@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import id.fichy.camera.core.api.config.CameraConfig
 
+private enum class SampleScreen { Config, Gallery, Document }
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -18,14 +20,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 var config by remember { mutableStateOf(CameraConfig()) }
-                var showGallery by remember { mutableStateOf(false) }
-                if (showGallery) {
-                    GalleryScreen(onBack = { showGallery = false })
-                } else {
-                    CameraConfigScreen(
+                var screen by remember { mutableStateOf(SampleScreen.Config) }
+                when (screen) {
+                    SampleScreen.Gallery -> GalleryScreen(onBack = { screen = SampleScreen.Config })
+                    SampleScreen.Document -> DocumentDetectionScreen(onBack = { screen = SampleScreen.Config })
+                    SampleScreen.Config -> CameraConfigScreen(
                         initialConfig = config,
                         onConfigChange = { config = it },
-                        onOpenGallery = { showGallery = true },
+                        onOpenGallery = { screen = SampleScreen.Gallery },
+                        onOpenDocument = { screen = SampleScreen.Document },
                     )
                 }
             }

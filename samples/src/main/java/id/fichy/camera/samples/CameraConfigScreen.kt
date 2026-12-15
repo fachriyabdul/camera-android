@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -43,6 +44,7 @@ fun CameraConfigScreen(
     initialConfig: CameraConfig,
     onConfigChange: (CameraConfig) -> Unit,
     onOpenGallery: () -> Unit,
+    onOpenDocument: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val engine = rememberCameraEngine()
@@ -97,10 +99,10 @@ fun CameraConfigScreen(
             modifier = Modifier.align(Alignment.TopStart).statusBarsPadding(),
         ) { Text("Buka kunci fokus") }
 
-        TextButton(
-            onClick = { showPanel = !showPanel },
-            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding(),
-        ) { Text(if (showPanel) "Sembunyikan" else "Pengaturan") }
+        Row(Modifier.align(Alignment.TopEnd).statusBarsPadding()) {
+            TextButton(onClick = onOpenDocument) { Text("Dokumen") }
+            TextButton(onClick = { showPanel = !showPanel }) { Text(if (showPanel) "Sembunyikan" else "Pengaturan") }
+        }
 
         if (showPanel) Column(
             modifier = Modifier
