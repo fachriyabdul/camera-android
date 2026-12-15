@@ -150,6 +150,7 @@ internal class VideoRecordingSession(
             recorderSurface = recorderSurface,
             characteristics = characteristicsProvider(),
             zoomRatio = resources.zoomRatio,
+            focus = resources.focus,
         )
         resources.session = sessionFactory.createSession(
             device = device,

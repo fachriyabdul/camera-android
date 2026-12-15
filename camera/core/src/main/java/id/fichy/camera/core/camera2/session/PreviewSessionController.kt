@@ -56,6 +56,7 @@ internal class PreviewSessionController(
                 characteristics = characteristics,
                 analysisSurface = resources.analysisSource?.surface,
                 zoomRatio = resources.zoomRatio,
+                focus = resources.focus,
             )
             session.setRepeatingRequest(captureRequest.build(), null, backgroundHandler)
             textureViewController.postTransform(
@@ -87,6 +88,7 @@ internal class PreviewSessionController(
                     recorderSurface = recorderSurface,
                     characteristics = characteristicsProvider(),
                     zoomRatio = resources.zoomRatio,
+                    focus = resources.focus,
                 )
             } else {
                 Camera2CaptureRequestFactory.preview(
@@ -95,6 +97,7 @@ internal class PreviewSessionController(
                     characteristics = characteristicsProvider(),
                     analysisSurface = resources.analysisSource?.surface,
                     zoomRatio = resources.zoomRatio,
+                    focus = resources.focus,
                 )
             }
             session.setRepeatingRequest(captureRequest.build(), null, backgroundHandler)
@@ -147,6 +150,7 @@ internal class PreviewSessionController(
                 characteristics = characteristics,
                 analysisSurface = resources.analysisSource?.surface,
                 zoomRatio = resources.zoomRatio,
+                focus = resources.focus,
             )
             session.setRepeatingRequest(captureRequest.build(), null, backgroundHandler)
             textureViewController.postTransform(

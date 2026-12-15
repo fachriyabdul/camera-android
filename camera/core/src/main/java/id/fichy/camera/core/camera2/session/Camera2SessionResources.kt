@@ -25,6 +25,7 @@ internal class Camera2SessionResources(
     var recorderSurface: Surface? = null
     var zoomRatio: Float = CameraZoomCalculator.MIN_RATIO
     var maxZoomRatio: Float = CameraZoomCalculator.MIN_RATIO
+    var focus: FocusSetting = FocusSetting()
 
     fun closeAnalysis() {
         runCatching { analysisSource?.close() }
@@ -55,6 +56,7 @@ internal class Camera2SessionResources(
         analysisSize = null
         zoomRatio = CameraZoomCalculator.MIN_RATIO
         maxZoomRatio = CameraZoomCalculator.MIN_RATIO
+        focus = FocusSetting()
     }
 
     fun resolvedStreamSizes(): CameraResolvedStreamSizes =

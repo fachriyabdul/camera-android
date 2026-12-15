@@ -79,6 +79,7 @@ internal class PhotoCaptureSession(
                         imageSurface = reader.surface,
                         characteristics = characteristicsProvider(),
                         zoomRatio = resources.zoomRatio,
+                        focus = resources.focus,
                     )
                     photoSession.stopRepeating()
                     photoSession.capture(
@@ -131,6 +132,7 @@ internal class PhotoCaptureSession(
             previewSurface = previewSurface,
             characteristics = characteristicsProvider(),
             zoomRatio = resources.zoomRatio,
+            focus = resources.focus,
         )
         resources.closeSession()
         return sessionFactory.createSession(

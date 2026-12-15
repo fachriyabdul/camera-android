@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.hardware.camera2.CaptureRequest
 import android.os.Build
 import android.view.Surface
+import android.hardware.camera2.params.MeteringRectangle
 import id.fichy.camera.core.zoom.CameraZoomCalculator
 
 internal object Camera2CaptureRequestFactory {
@@ -16,10 +17,11 @@ internal object Camera2CaptureRequestFactory {
         imageSurface: Surface,
         characteristics: CameraCharacteristics? = null,
         zoomRatio: Float = CameraZoomCalculator.MIN_RATIO,
+        focus: FocusSetting = FocusSetting(),
     ): CaptureRequest.Builder =
         device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
             Camera2SurfaceTargets.stillCaptureTargets(imageSurface).forEach(::addTarget)
-            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+            applyFocus(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE, focus)
             set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
             applyZoom(characteristics, zoomRatio)
@@ -31,6 +33,7 @@ internal object Camera2CaptureRequestFactory {
         characteristics: CameraCharacteristics?,
         analysisSurface: Surface? = null,
         zoomRatio: Float = CameraZoomCalculator.MIN_RATIO,
+        focus: FocusSetting = FocusSetting(),
     ): CaptureRequest.Builder =
         repeating(
             device = device,
@@ -39,7 +42,13 @@ internal object Camera2CaptureRequestFactory {
             afMode = CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE,
             characteristics = characteristics,
             zoomRatio = zoomRatio,
+            focus = focus,
         )
+
+    fun withAfTrigger(builder: CaptureRequest.Builder): CaptureRequest.Builder =
+        builder.apply {
+            set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+        }
 
     fun recording(
         device: CameraDevice,
@@ -47,6 +56,7 @@ internal object Camera2CaptureRequestFactory {
         recorderSurface: Surface,
         characteristics: CameraCharacteristics?,
         zoomRatio: Float = CameraZoomCalculator.MIN_RATIO,
+        focus: FocusSetting = FocusSetting(),
     ): CaptureRequest.Builder =
         repeating(
             device = device,
@@ -58,6 +68,7 @@ internal object Camera2CaptureRequestFactory {
             afMode = CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO,
             characteristics = characteristics,
             zoomRatio = zoomRatio,
+            focus = focus,
         )
 
     private fun repeating(
@@ -67,11 +78,12 @@ internal object Camera2CaptureRequestFactory {
         afMode: Int,
         characteristics: CameraCharacteristics?,
         zoomRatio: Float = CameraZoomCalculator.MIN_RATIO,
+        focus: FocusSetting = FocusSetting(),
     ): CaptureRequest.Builder =
         device.createCaptureRequest(template).apply {
             surfaces.forEach(::addTarget)
             set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
-            set(CaptureRequest.CONTROL_AF_MODE, afMode)
+            applyFocus(afMode, focus)
             set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
             set(CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_FAST)
@@ -88,6 +100,24 @@ internal object Camera2CaptureRequestFactory {
             }
             applyZoom(characteristics, zoomRatio)
         }
+
+    private fun CaptureRequest.Builder.applyFocus(defaultMode: Int, focus: FocusSetting) {
+        set(CaptureRequest.CONTROL_AF_MODE, focus.afMode(defaultMode))
+        focus.region?.let { region ->
+            set(
+                CaptureRequest.CONTROL_AF_REGIONS,
+                arrayOf(
+                    MeteringRectangle(
+                        region.left,
+                        region.top,
+                        region.width,
+                        region.height,
+                        MeteringRectangle.METERING_WEIGHT_MAX,
+                    ),
+                ),
+            )
+        }
+    }
 
     private fun CaptureRequest.Builder.applyZoom(
         characteristics: CameraCharacteristics?,
