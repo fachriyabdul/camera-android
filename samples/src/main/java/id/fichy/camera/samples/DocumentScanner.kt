@@ -15,6 +15,7 @@ internal data class ScanSnapshot(
     val frameHeight: Int,
     val previewAspect: Float,
     val millis: Long,
+    val timestamp: Long,
 )
 
 internal class DocumentScanner {
@@ -33,6 +34,7 @@ internal class DocumentScanner {
             frameHeight = frame.height,
             previewAspect = frame.previewAspect,
             millis = SystemClock.elapsedRealtime() - started,
+            timestamp = frame.timestampMillis,
         )
     }
 

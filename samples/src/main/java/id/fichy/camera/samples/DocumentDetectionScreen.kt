@@ -27,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import id.fichy.camera.compose.CameraPreviewHost
 import id.fichy.camera.compose.rememberCameraEngine
@@ -50,19 +52,28 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
     val state by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
     val scanner = remember { DocumentScanner() }
+    val focusThrottle = remember { FocusThrottle() }
     val config = remember { CameraConfig(analysis = FrameAnalysisConfig()) }
 
     var snapshot by remember { mutableStateOf<ScanSnapshot?>(null) }
     var autoCapture by remember { mutableStateOf(false) }
     var capturing by remember { mutableStateOf(false) }
+    var focusing by remember { mutableStateOf(false) }
+    var viewSize by remember { mutableStateOf(IntSize.Zero) }
     var message by remember { mutableStateOf("Arahkan kamera ke dokumen") }
     var result by remember { mutableStateOf<DocumentResult?>(null) }
     val autoCaptureNow by rememberUpdatedState(autoCapture)
+    val latestSnapshot by rememberUpdatedState(snapshot)
+    val latestViewSize by rememberUpdatedState(viewSize)
+
+    fun currentTarget(): FocusTarget? =
+        latestSnapshot?.focusTarget(latestViewSize.width.toFloat(), latestViewSize.height.toFloat())
 
     fun capture(quad: NormalizedQuad?) {
         if (capturing) return
         capturing = true
         scope.launch {
+            currentTarget()?.let { engine.focusAt(it.x, it.y) }
             val outcome = engine.capturePhoto(
                 PhotoCaptureRequest("document_${System.currentTimeMillis()}.jpg", cropQuad = quad),
             )
@@ -86,17 +97,28 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
         engine.analysisFrames.collect { frame ->
             val scanned = withContext(Dispatchers.Default) { scanner.scan(frame) }
             snapshot = scanned
+            val target = scanned.focusTarget(latestViewSize.width.toFloat(), latestViewSize.height.toFloat())
+            if (target != null && !focusing && !capturing && focusThrottle.shouldRefocus(target, scanned.timestamp)) {
+                focusing = true
+                scope.launch {
+                    engine.focusAt(target.x, target.y)
+                    focusing = false
+                }
+            }
             val lock = scanned.lock
             if (autoCaptureNow && lock is DocumentLock.Locked) capture(lock.quad)
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { viewSize = it }) {
         CameraPreviewHost(
             engine = engine,
             config = config,
             modifier = Modifier.fillMaxSize(),
-            overlay = { DocumentOverlay(snapshot) },
+            overlay = {
+                DocumentOverlay(snapshot)
+                FocusRingOverlay(state.focus)
+            },
         )
 
         TextButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()) {
