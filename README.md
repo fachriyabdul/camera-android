@@ -11,16 +11,18 @@ A Camera2-based camera library for Android with a Compose-first API: preview, ph
 
 | Artifact | Purpose |
 |---|---|
-| `id.fichy.camera:camera-core` | Camera engine, preview host, capture, recording, zoom, frame analysis |
+| `id.fichy.camera:camera-core` | Camera engine, `CameraPreviewView`, capture, recording, zoom, frame analysis. No Compose dependency |
+| `id.fichy.camera:camera-compose` | Compose API: `rememberCameraEngine`, `CameraPreviewHost`, `CameraOverlayFrameState`. Depends on `camera-core` |
 | `id.fichy.camera:camera-receipt` | Optional. Receipt quad detection and stability tracking on top of `camera-core` |
 
-Requirements: minSdk 24, Jetpack Compose.
+Requirements: minSdk 24. `camera-compose` and `camera-receipt` need Jetpack Compose.
 
 ## Install
 
 ```kotlin
 dependencies {
     implementation("id.fichy.camera:camera-core:0.3.0")
+    implementation("id.fichy.camera:camera-compose:0.3.0")
     implementation("id.fichy.camera:camera-receipt:0.3.0") // optional
 }
 ```

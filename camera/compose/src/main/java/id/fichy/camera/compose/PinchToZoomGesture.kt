@@ -1,4 +1,4 @@
-package id.fichy.camera.core.ui
+package id.fichy.camera.compose
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown

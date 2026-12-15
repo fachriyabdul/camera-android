@@ -32,8 +32,8 @@ import androidx.compose.ui.unit.dp
 import id.fichy.camera.core.api.config.CameraConfig
 import id.fichy.camera.core.api.state.CameraEvent
 import id.fichy.camera.core.api.state.FocusState
-import id.fichy.camera.core.ui.CameraPreviewHost
-import id.fichy.camera.core.ui.rememberCameraEngine
+import id.fichy.camera.compose.CameraPreviewHost
+import id.fichy.camera.compose.rememberCameraEngine
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch

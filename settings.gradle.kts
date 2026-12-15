@@ -26,5 +26,6 @@ dependencyResolutionManagement {
 rootProject.name = "camera"
 include(":samples")
 include(":camera:core")
+include(":camera:compose")
 include(":camera:receipt")
  

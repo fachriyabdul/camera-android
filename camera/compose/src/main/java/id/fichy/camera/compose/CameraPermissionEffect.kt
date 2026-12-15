@@ -1,4 +1,4 @@
-package id.fichy.camera.core.ui
+package id.fichy.camera.compose
 
 import android.Manifest
 import android.content.pm.PackageManager

@@ -1,4 +1,4 @@
-package id.fichy.camera.core.ui
+package id.fichy.camera.compose
 
 import android.content.Context
 import android.view.TextureView
@@ -27,7 +27,6 @@ import id.fichy.camera.core.api.engine.CameraEngine
 import id.fichy.camera.core.api.engine.CameraEngineFactory
 import id.fichy.camera.core.api.storage.CacheDirOutputStore
 import id.fichy.camera.core.api.storage.CameraOutputStore
-import id.fichy.camera.core.sizing.toPreviewDisplayRatio
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow

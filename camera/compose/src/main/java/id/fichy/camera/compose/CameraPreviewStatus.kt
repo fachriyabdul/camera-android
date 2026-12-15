@@ -1,4 +1,4 @@
-package id.fichy.camera.core.ui
+package id.fichy.camera.compose
 
 import id.fichy.camera.core.api.result.CameraError
 
