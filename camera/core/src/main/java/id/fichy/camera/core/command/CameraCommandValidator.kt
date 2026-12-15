@@ -5,6 +5,8 @@ import id.fichy.camera.core.api.state.CameraEngineStatus
 
 internal object CameraCommandValidator {
 
+    fun firstOf(vararg errors: CameraError?): CameraError? = errors.firstOrNull { it != null }
+
     fun available(released: Boolean): CameraError? =
         if (released) CameraError.CameraUnavailable else null
 
