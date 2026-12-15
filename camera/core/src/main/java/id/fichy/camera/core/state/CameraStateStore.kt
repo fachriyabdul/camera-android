@@ -240,6 +240,7 @@ internal class CameraStateStore {
                     current.status == CameraEngineStatus.CapturingPhoto -> CameraEngineStatus.Previewing
                     else -> current.status
                 },
+                focus = if (terminal) FocusState.Idle else current.focus,
                 error = error,
             )
         }

@@ -55,6 +55,7 @@ internal class FocusController(
         return try {
             when (val result = previewSession.runAutofocus(region)) {
                 is CameraResult.Failure -> {
+                    previewSession.applyFocus(previousSetting)
                     stateMachine.focusChanged(previousState)
                     result
                 }

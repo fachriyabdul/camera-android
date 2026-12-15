@@ -113,7 +113,10 @@ internal class PreviewSessionController(
         val previous = resources.focus
         return try {
             resources.focus = FocusSetting(region = region, locked = true)
-            val builder = repeatingBuilder() ?: return CameraResult.Failure(CameraError.PreviewUnavailable)
+            val builder = repeatingBuilder() ?: run {
+                resources.focus = previous
+                return CameraResult.Failure(CameraError.PreviewUnavailable)
+            }
             session.setRepeatingRequest(builder.build(), resultListener, backgroundHandler)
             session.capture(
                 Camera2CaptureRequestFactory.withAfTrigger(builder).build(),

@@ -44,8 +44,10 @@ import id.fichy.camera.core.api.storage.CameraOutputStore
 import id.fichy.camera.core.api.engine.CameraPreviewSurface
 import id.fichy.camera.core.api.result.CameraError
 import id.fichy.camera.core.api.result.CameraResult
+import id.fichy.camera.core.api.state.FocusState
 import id.fichy.camera.core.sizing.toPreviewDisplayRatio
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.BufferOverflow
@@ -104,6 +106,7 @@ fun CameraPreviewHost(
     var textureView by remember { mutableStateOf<TextureView?>(null) }
     val engineState by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
+    var focusJob by remember { mutableStateOf<Job?>(null) }
     val latestEngineState by rememberUpdatedState(engineState)
 
     val zoomTarget = remember(engine) { MutableSharedFlow<Float>(replay = 0, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST) }
@@ -172,13 +175,16 @@ fun CameraPreviewHost(
                     onTap = { offset ->
                         val x = offset.x / size.width
                         val y = offset.y / size.height
-                        scope.launch { engine.focusAt(x, y) }
+                        focusJob?.cancel()
+                        focusJob = scope.launch { engine.focusAt(x, y) }
                     },
                     onLongPress = { offset ->
                         val x = offset.x / size.width
                         val y = offset.y / size.height
-                        scope.launch {
-                            if (engine.focusAt(x, y) is CameraResult.Success) engine.lockFocus()
+                        focusJob?.cancel()
+                        focusJob = scope.launch {
+                            engine.focusAt(x, y)
+                            if (engine.state.value.focus is FocusState.Focused) engine.lockFocus()
                         }
                     },
                 )

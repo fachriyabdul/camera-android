@@ -2,6 +2,7 @@ package id.fichy.camera.core.state
 
 import id.fichy.camera.core.api.config.BackgroundRecordingMode
 import id.fichy.camera.core.api.config.CameraConfig
+import id.fichy.camera.core.api.result.CameraError
 import id.fichy.camera.core.api.state.CameraEngineStatus
 import id.fichy.camera.core.api.state.FocusState
 import id.fichy.camera.core.api.state.RecordingProgress
@@ -27,6 +28,26 @@ class CameraStateStoreTest {
         store.focusChanged(FocusState.Locked(0.2f, 0.3f))
 
         store.previewing(CameraConfig(), emptySet())
+
+        assertEquals(FocusState.Locked(0.2f, 0.3f), store.state.value.focus)
+    }
+
+    @Test
+    fun terminalFailureResetsFocusToIdle() = runBlocking {
+        val store = CameraStateStore()
+        store.focusChanged(FocusState.Locked(0.2f, 0.3f))
+
+        store.failure(CameraError.CameraUnavailable, terminal = true)
+
+        assertEquals(FocusState.Idle, store.state.value.focus)
+    }
+
+    @Test
+    fun nonTerminalFailureKeepsFocus() = runBlocking {
+        val store = CameraStateStore()
+        store.focusChanged(FocusState.Locked(0.2f, 0.3f))
+
+        store.failure(CameraError.CaptureFailed)
 
         assertEquals(FocusState.Locked(0.2f, 0.3f), store.state.value.focus)
     }
