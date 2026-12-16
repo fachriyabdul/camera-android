@@ -18,6 +18,7 @@ internal object Camera2CaptureRequestFactory {
         characteristics: CameraCharacteristics? = null,
         zoomRatio: Float = CameraZoomCalculator.MIN_RATIO,
         focus: FocusSetting = FocusSetting(),
+        limitMotionBlur: Boolean = false,
     ): CaptureRequest.Builder =
         device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
             Camera2SurfaceTargets.stillCaptureTargets(imageSurface).forEach(::addTarget)
@@ -25,6 +26,7 @@ internal object Camera2CaptureRequestFactory {
             set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
             applyZoom(characteristics, zoomRatio)
+            if (limitMotionBlur) limitShutter(characteristics)
         }
 
     fun preview(
@@ -140,4 +142,9 @@ internal object Camera2CaptureRequestFactory {
         )
         set(CaptureRequest.SCALER_CROP_REGION, Rect(region.left, region.top, region.right, region.bottom))
     }
+}
+
+internal fun CaptureRequest.Builder.limitShutter(characteristics: CameraCharacteristics?) {
+    val ranges = characteristics?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.toList().orEmpty()
+    selectFixed30FpsRange(ranges)?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
 }

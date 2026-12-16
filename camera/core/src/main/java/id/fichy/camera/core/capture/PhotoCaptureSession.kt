@@ -16,6 +16,7 @@ import id.fichy.camera.core.camera2.session.Camera2CaptureRequestFactory
 import id.fichy.camera.core.camera2.session.Camera2SessionFactory
 import id.fichy.camera.core.camera2.session.Camera2SessionResources
 import id.fichy.camera.core.camera2.session.PreviewSessionController
+import id.fichy.camera.core.camera2.session.StillReadinessWatcher
 import id.fichy.camera.core.error.toCameraError
 import id.fichy.camera.core.preview.TexturePreviewRenderer
 import id.fichy.camera.core.state.CameraStateStore
@@ -57,7 +58,9 @@ internal class PhotoCaptureSession(
 
         val result = try {
             val reader = newStillReader()
-            val photoSession = sessionOpener.open(device, reader)
+            val readiness = StillReadinessWatcher()
+            val photoSession = sessionOpener.open(device, reader, readiness, request.limitMotionBlur)
+            readiness.await(READINESS_TIMEOUT_MS)
             awaitPhoto(request, device, reader, photoSession)
         } catch (t: TimeoutCancellationException) {
             CameraResult.Failure(CameraError.CaptureFailed)
@@ -87,7 +90,7 @@ internal class PhotoCaptureSession(
             suspendCancellableCoroutine { cont ->
                 imagePipeline.setPending(processorParams(request) { cont.finish(it) })
                 try {
-                    triggerStill(device, reader, photoSession) { cont.finish(CameraResult.Failure(CameraError.CaptureFailed)) }
+                    triggerStill(device, reader, photoSession, request.limitMotionBlur) { cont.finish(CameraResult.Failure(CameraError.CaptureFailed)) }
                 } catch (t: Throwable) {
                     cont.finish(CameraResult.Failure(t.toCameraError(CameraError.CaptureFailed)))
                 }
@@ -115,6 +118,7 @@ internal class PhotoCaptureSession(
         device: CameraDevice,
         reader: ImageReader,
         photoSession: CameraCaptureSession,
+        limitMotionBlur: Boolean,
         onCaptureFailed: () -> Unit,
     ) {
         val captureRequest = Camera2CaptureRequestFactory.still(
@@ -123,6 +127,7 @@ internal class PhotoCaptureSession(
             characteristics = characteristicsProvider(),
             zoomRatio = resources.zoomRatio,
             focus = resources.focus,
+            limitMotionBlur = limitMotionBlur,
         )
         photoSession.stopRepeating()
         photoSession.capture(
@@ -165,5 +170,6 @@ internal class PhotoCaptureSession(
 
     private companion object {
         const val CAPTURE_TIMEOUT_MS = 15_000L
+        const val READINESS_TIMEOUT_MS = 1_000L
     }
 }
