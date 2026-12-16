@@ -48,6 +48,29 @@ class DocumentPhotoInspectorTest {
     }
 
     @Test
+    fun motionBlurredDetailIsBlurry() {
+        val sharp = blocks(600, 1568)
+        val horizontal = IntArray(sharp.size) { index ->
+            val x = index % 600
+            val row = index - x
+            var sum = 0
+            for (offset in -4..4) sum += sharp[row + (x + offset).coerceIn(0, 599)].toInt() and 0xFF
+            sum / 9
+        }
+        val blurred = ByteArray(sharp.size) { index ->
+            val x = index % 600
+            val y = index / 600
+            var sum = 0
+            for (offset in -4..4) sum += horizontal[(y + offset).coerceIn(0, 1567) * 600 + x]
+            (sum / 9).toByte()
+        }
+
+        val quality = DocumentPhotoInspector.inspectLuma(blurred, 600, 1568)
+
+        assertEquals(setOf(DocumentQualityIssue.Blurry), quality.issues)
+    }
+
+    @Test
     fun aNarrowPhotoIsTooSmall() {
         val quality = DocumentPhotoInspector.inspectLuma(blocks(300, 1568), 300, 1568)
 

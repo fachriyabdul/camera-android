@@ -122,15 +122,15 @@ class DocumentQualityGateTest {
 
     @Test
     fun resetForgetsEverything() {
-        gate.update(frame(0, uniform(1f)), quad())
+        gate.update(frame(0, uniform(4f)), quad())
         gate.update(frame(5_000, luma = 20), quad())
         gate.reset()
 
-        val state = gate.update(frame(9_000, uniform(0.5f), luma = 20), quad())
+        val state = gate.update(frame(9_000, uniform(2f), luma = 20), quad())
 
         assertEquals(QualityGateState.Waiting(DocumentQualityIssue.TooDark), state)
         assertNotNull(gate.lastSharpness)
-        assertEquals(QualityGateState.Waiting(null), gate.update(frame(9_100, uniform(0.5f)), quad()))
+        assertEquals(QualityGateState.Waiting(null), gate.update(frame(9_100, uniform(2f)), quad()))
     }
 
     @Test

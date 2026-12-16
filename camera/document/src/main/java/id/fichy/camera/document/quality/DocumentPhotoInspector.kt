@@ -2,9 +2,6 @@ package id.fichy.camera.document.quality
 
 import android.graphics.Bitmap
 import android.os.Build
-import id.fichy.camera.core.api.analysis.NormalizedPoint
-import id.fichy.camera.core.api.analysis.NormalizedQuad
-import id.fichy.camera.core.api.analysis.SharpnessMap
 import kotlin.math.roundToInt
 
 data class DocumentPhotoQuality(
@@ -55,24 +52,17 @@ object DocumentPhotoInspector {
     }
 
     private fun sharpnessOf(luma: ByteArray, width: Int, height: Int): Float? {
-        if (minOf(width, height) < MIN_GRID_EDGE) return null
         val portrait = height >= width
-        val columns = if (portrait) SharpnessMap.DEFAULT_COLUMNS else SharpnessMap.DEFAULT_ROWS
-        val rows = if (portrait) SharpnessMap.DEFAULT_ROWS else SharpnessMap.DEFAULT_COLUMNS
-        return SharpnessMap.of(luma, width, height, columns, rows).medianInside(WHOLE_IMAGE)
+        val columns = if (portrait) TILES_SHORT else TILES_LONG
+        val rows = if (portrait) TILES_LONG else TILES_SHORT
+        return photoEdgeSharpness(luma, width, height, columns, rows)
     }
 
     private fun Bitmap.isHardware(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && config == Bitmap.Config.HARDWARE
 
-    private const val MIN_GRID_EDGE = 16
-
-    private val WHOLE_IMAGE = NormalizedQuad(
-        topLeft = NormalizedPoint(0f, 0f),
-        topRight = NormalizedPoint(1f, 0f),
-        bottomRight = NormalizedPoint(1f, 1f),
-        bottomLeft = NormalizedPoint(0f, 1f),
-    )
+    private const val TILES_SHORT = 12
+    private const val TILES_LONG = 16
 }
 
 internal fun inspectionSize(width: Int, height: Int): Pair<Int, Int> {
