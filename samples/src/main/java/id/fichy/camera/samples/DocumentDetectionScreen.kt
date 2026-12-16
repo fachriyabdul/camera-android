@@ -65,6 +65,7 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
     val mlDetector = remember(context) { loadMlDetector(context) }
     DisposableEffect(mlDetector) { onDispose { mlDetector?.close() } }
     val scanner = remember(mlDetector) { DocumentScanner(mlDetector) }
+    val log = remember(mlDetector) { DocumentLog(mlDetector != null) }
     val focusThrottle = remember { FocusThrottle() }
     val config = remember {
         CameraConfig(analysis = FrameAnalysisConfig(format = AnalysisFormat.Rgb, sharpness = true))
@@ -77,6 +78,7 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     var message by remember { mutableStateOf("Arahkan kamera ke dokumen") }
     var result by remember { mutableStateOf<DocumentResult?>(null) }
+    var showLog by remember { mutableStateOf(false) }
     val autoCaptureNow by rememberUpdatedState(autoCapture)
     val latestSnapshot by rememberUpdatedState(snapshot)
     val latestViewSize by rememberUpdatedState(viewSize)
@@ -84,7 +86,7 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
     fun currentTarget(): FocusTarget? =
         latestSnapshot?.focusTarget(latestViewSize.width.toFloat(), latestViewSize.height.toFloat())
 
-    suspend fun shoot(quad: NormalizedQuad?): DocumentShot? {
+    suspend fun shoot(quad: NormalizedQuad?, label: String): DocumentShot? {
         val outcome = engine.capturePhoto(
             PhotoCaptureRequest(
                 displayName = "document_${System.currentTimeMillis()}.jpg",
@@ -99,10 +101,14 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
                         DocumentShot(outcome.data, bitmap, DocumentPhotoInspector.inspect(bitmap))
                     }
                 }
+            }?.also { log.add("foto $label: ${it.logLine()}") } ?: run {
+                log.add("foto $label: tidak bisa dibaca")
+                null
             }
 
             is CameraResult.Failure -> {
                 message = "Foto gagal: ${outcome.error}"
+                log.add("foto $label gagal: ${outcome.error}")
                 null
             }
         }
@@ -127,18 +133,24 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
         capturing = true
         scope.launch {
             val focusWasLocked = engine.state.value.focus is FocusState.Locked
+            val trigger = latestSnapshot
+            log.add("ambil auto=$auto gate=${trigger?.gate ?: "-"} tajam preview=${trigger?.sharpness.sharpnessText()}")
             if (auto) engine.lockFocus() else currentTarget()?.let { engine.focusAt(it.x, it.y) }
-            var best = shoot(quad)
+            var best = shoot(quad, "1")
             var retried = false
             val first = best
             if (auto && first != null && !first.quality.isAcceptable) {
                 message = "Foto kurang jelas, menunggu HP stabil"
+                log.add("foto 1 ditolak, menunggu gate untuk ulang")
                 scanner.reset()
                 snapshot = null
-                val second = awaitReadyGate()?.let { shoot(it) }
+                val retryQuad = awaitReadyGate()
+                if (retryQuad == null) log.add("ulang dilewati: gate tidak siap")
+                val second = retryQuad?.let { shoot(it, "2") }
                 if (second != null) {
                     retried = true
                     best = keepBetter(first, second)
+                    log.add("dipilih foto ${if (best === first) "1" else "2"}")
                 }
             }
             if (auto && !focusWasLocked) engine.unlockFocus()
@@ -156,6 +168,7 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
         engine.analysisFrames.collect { frame ->
             val scanned = withContext(Dispatchers.Default) { scanner.scan(frame) }
             snapshot = scanned
+            log.noteScan(scanned)
             val lock = scanned.lock
             val settled = lock is DocumentLock.Locked && engine.state.value.focus is FocusState.Focused
             val target = scanned.focusTarget(latestViewSize.width.toFloat(), latestViewSize.height.toFloat())
@@ -184,9 +197,12 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
             },
         )
 
-        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()) {
-            Text("Kembali")
+        Row(modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()) {
+            TextButton(onClick = onBack) { Text("Kembali") }
+            TextButton(onClick = { showLog = true }) { Text("Log (${log.size})") }
         }
+
+        if (showLog) DocumentLogSheet(log = log, onDismiss = { showLog = false })
 
         result?.let {
             DocumentResultCard(

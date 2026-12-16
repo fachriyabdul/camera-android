@@ -17,6 +17,10 @@ internal class DocumentShot(
         return parts.joinToString(" | ")
     }
 
+    fun logLine(): String =
+        "ukuran=${media.sizeBytes}B dim=${bitmap.width}x${bitmap.height} tajam=${quality.sharpness.sharpnessText()} " +
+            "luma=%.1f silau=%.2f masalah=${quality.issues.map { it.name }}".format(quality.meanLuma, quality.clippedShare)
+
     fun discard() {
         media.uri.path?.let { File(it).delete() }
         bitmap.recycle()
