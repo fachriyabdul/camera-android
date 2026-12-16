@@ -111,7 +111,7 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
     suspend fun awaitReadyGate(): NormalizedQuad? {
         val deadline = SystemClock.elapsedRealtime() + RETRY_GATE_WAIT_MILLIS
         while (SystemClock.elapsedRealtime() < deadline) {
-            val current = latestSnapshot
+            val current = snapshot
             val lock = current?.lock
             val gate = current?.gate
             if (lock is DocumentLock.Locked && (gate == QualityGateState.Ready || gate == QualityGateState.TimedOut)) {
@@ -130,13 +130,16 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
             if (auto) engine.lockFocus() else currentTarget()?.let { engine.focusAt(it.x, it.y) }
             var best = shoot(quad)
             var retried = false
-            if (auto && best != null && !best.quality.isAcceptable) {
-                retried = true
-                message = "Foto kurang jelas, mengambil ulang"
+            val first = best
+            if (auto && first != null && !first.quality.isAcceptable) {
+                message = "Foto kurang jelas, menunggu HP stabil"
                 scanner.reset()
                 snapshot = null
-                val second = shoot(awaitReadyGate() ?: quad)
-                if (second != null) best = keepBetter(best, second)
+                val second = awaitReadyGate()?.let { shoot(it) }
+                if (second != null) {
+                    retried = true
+                    best = keepBetter(first, second)
+                }
             }
             if (auto && !focusWasLocked) engine.unlockFocus()
             best?.let { shot ->

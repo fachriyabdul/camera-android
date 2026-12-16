@@ -4,6 +4,8 @@ import id.fichy.camera.core.api.analysis.LumaFrame
 import id.fichy.camera.core.api.analysis.NormalizedPoint
 import id.fichy.camera.core.api.analysis.NormalizedQuad
 import id.fichy.camera.core.api.analysis.SharpnessMap
+import id.fichy.camera.document.DocumentLock
+import id.fichy.camera.document.QuadStabilityTracker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -129,5 +131,42 @@ class DocumentQualityGateTest {
         assertEquals(QualityGateState.Waiting(DocumentQualityIssue.TooDark), state)
         assertNotNull(gate.lastSharpness)
         assertEquals(QualityGateState.Waiting(null), gate.update(frame(9_100, uniform(0.5f)), quad()))
+    }
+
+    @Test
+    fun aMissedDetectionInsideTheGraceKeepsTheClock() {
+        val tracker = QuadStabilityTracker(stableMillis = 100, lostGraceMillis = 400)
+        var final: QualityGateState? = null
+        var millis = 0L
+        while (millis <= 2_600L) {
+            val detected = if ((millis / 200L) % 2L == 0L) quad() else null
+            val state = gate.update(frame(millis, luma = 10), tracker.update(detected, millis))
+            if (state != null) final = state
+            millis += 200L
+        }
+
+        assertEquals(QualityGateState.TimedOut, final)
+    }
+
+    @Test
+    fun searchingClearsTheGate() {
+        gate.update(frame(0, luma = 10), DocumentLock.Locked(quad()))
+
+        assertNull(gate.update(frame(1_000, luma = 10), DocumentLock.Searching))
+        assertEquals(
+            QualityGateState.Waiting(DocumentQualityIssue.TooDark),
+            gate.update(frame(2_500, luma = 10), DocumentLock.Locked(quad())),
+        )
+    }
+
+    @Test
+    fun trackingBeforeTheLockClearsTheGate() {
+        gate.update(frame(0, luma = 10), DocumentLock.Locked(quad()))
+
+        assertNull(gate.update(frame(1_000, luma = 10), DocumentLock.Tracking(quad(), 0.5f)))
+        assertEquals(
+            QualityGateState.Waiting(DocumentQualityIssue.TooDark),
+            gate.update(frame(2_500, luma = 10), DocumentLock.Locked(quad())),
+        )
     }
 }

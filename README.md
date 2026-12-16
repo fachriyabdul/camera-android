@@ -341,24 +341,26 @@ Auto capture usually fires while the phone is still moving. Turn on `sharpness =
 
 ```kotlin
 // CameraConfig(analysis = FrameAnalysisConfig(format = AnalysisFormat.Rgb, sharpness = true))
+val tracker = QuadStabilityTracker()
 val gate = DocumentQualityGate()
 
 engine.analysisFrames.collect { frame ->
     val lock = tracker.update(detector.detect(frame), frame.timestampMillis)
-    if (lock !is DocumentLock.Locked) {
-        gate.reset()
-        return@collect
-    }
-    when (val state = gate.update(frame, lock.quad)) {
-        is QualityGateState.Waiting -> Unit // state.issue: Moving, Blurry, TooDark, TooBright or null
+    when (val state = gate.update(frame, lock)) {
         QualityGateState.Ready, QualityGateState.TimedOut -> {
             engine.lockFocus()
-            engine.capturePhoto(PhotoCaptureRequest("receipt.jpg", cropQuad = lock.quad, limitMotionBlur = true))
+            engine.capturePhoto(PhotoCaptureRequest("receipt.jpg", cropQuad = (lock as DocumentLock.Locked).quad, limitMotionBlur = true))
             engine.unlockFocus()
+            tracker.reset()
+            gate.reset()
         }
+        is QualityGateState.Waiting -> Unit // state.issue: Moving, Blurry, TooDark, TooBright or null
+        null -> Unit
     }
 }
 ```
+
+`gate.update(frame, lock)` measures only while the lock is held and returns `null` otherwise. It clears itself when the lock is lost, but a detection that misses for a moment inside the tracker's grace period does not restart it. The collector above is suspended while the photo is taken, so frames in that time are dropped; reset the tracker and the gate afterwards or the next frame fires another capture. `gate.update(frame, quad)` is also available if you track the document yourself.
 
 The gate is `Ready` after two good frames in a row: the corners are nearly still, the area inside the quad is neither dark nor clipped, and its sharpness has not dropped well below the best seen since the lock. It gives up with `TimedOut` after two seconds so a faded receipt never blocks the capture. Frames without a sharpness map, and documents with no texture, are never called blurry.
 

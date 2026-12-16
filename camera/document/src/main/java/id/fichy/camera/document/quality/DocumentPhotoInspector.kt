@@ -1,6 +1,7 @@
 package id.fichy.camera.document.quality
 
 import android.graphics.Bitmap
+import android.os.Build
 import id.fichy.camera.core.api.analysis.NormalizedPoint
 import id.fichy.camera.core.api.analysis.NormalizedQuad
 import id.fichy.camera.core.api.analysis.SharpnessMap
@@ -25,8 +26,10 @@ object DocumentPhotoInspector {
         } else {
             Bitmap.createScaledBitmap(bitmap, width, height, true)
         }
+        val readable = if (scaled.isHardware()) scaled.copy(Bitmap.Config.ARGB_8888, false) else scaled
         val pixels = IntArray(width * height)
-        scaled.getPixels(pixels, 0, width, 0, 0, width, height)
+        readable.getPixels(pixels, 0, width, 0, 0, width, height)
+        if (readable !== scaled) readable.recycle()
         if (scaled !== bitmap) scaled.recycle()
         return inspectLuma(lumaOf(pixels), width, height)
     }
@@ -58,6 +61,9 @@ object DocumentPhotoInspector {
         val rows = if (portrait) SharpnessMap.DEFAULT_ROWS else SharpnessMap.DEFAULT_COLUMNS
         return SharpnessMap.of(luma, width, height, columns, rows).medianInside(WHOLE_IMAGE)
     }
+
+    private fun Bitmap.isHardware(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && config == Bitmap.Config.HARDWARE
 
     private const val MIN_GRID_EDGE = 16
 

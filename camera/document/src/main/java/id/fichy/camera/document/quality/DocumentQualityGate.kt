@@ -2,6 +2,7 @@ package id.fichy.camera.document.quality
 
 import id.fichy.camera.core.api.analysis.LumaFrame
 import id.fichy.camera.core.api.analysis.NormalizedQuad
+import id.fichy.camera.document.DocumentLock
 
 sealed interface QualityGateState {
     data class Waiting(val issue: DocumentQualityIssue?) : QualityGateState
@@ -40,6 +41,18 @@ class DocumentQualityGate(
             goodFrames >= readyFrames -> QualityGateState.Ready
             now - started >= timeoutMillis -> QualityGateState.TimedOut
             else -> QualityGateState.Waiting(issue)
+        }
+    }
+
+    fun update(frame: LumaFrame, lock: DocumentLock): QualityGateState? = when (lock) {
+        is DocumentLock.Locked -> update(frame, lock.quad)
+        is DocumentLock.Tracking -> {
+            if (lock.progress < 1f) reset()
+            null
+        }
+        DocumentLock.Searching -> {
+            reset()
+            null
         }
     }
 

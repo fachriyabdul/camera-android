@@ -28,12 +28,7 @@ internal class DocumentScanner(private val detector: OnnxDocumentQuadDetector?) 
         val started = SystemClock.elapsedRealtime()
         val quad = detector?.detect(frame)
         val lock = tracker.update(quad, frame.timestampMillis)
-        val gateState = if (lock is DocumentLock.Locked) {
-            gate.update(frame, lock.quad)
-        } else {
-            gate.reset()
-            null
-        }
+        val gateState = gate.update(frame, lock)
         return ScanSnapshot(
             lock = lock,
             gate = gateState,
