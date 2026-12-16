@@ -1,6 +1,7 @@
 package id.fichy.camera.core.camera2.session
 
 import android.graphics.ImageFormat
+import android.media.Image
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
@@ -26,6 +27,9 @@ internal class AnalysisFrameSource(
     private val minIntervalMillis = 1000L / config.maxFps
     private var lastFrameMillis = 0L
     private var lumaCopy = ByteArray(0)
+    private var spareFrame: ByteArray? = null
+
+    val grabBuffer: FrameGrabBuffer? = config.frameGrab?.let { FrameGrabBuffer(it.bufferFrames) }
 
     @Volatile
     var paused = false
@@ -40,6 +44,7 @@ internal class AnalysisFrameSource(
     fun close() {
         runCatching { reader.setOnImageAvailableListener(null, null) }
         runCatching { reader.close() }
+        grabBuffer?.clear()
         thread.quitSafely()
     }
 
@@ -56,6 +61,7 @@ internal class AnalysisFrameSource(
             val chromaU = if (withColor) image.planes[1] else null
             val chromaV = if (withColor) image.planes[2] else null
             val rotation = rotationProvider()
+            grabBuffer?.let { runCatching { grab(it, image, now, rotation) } }
             val sharpness = if (config.sharpness) {
                 if (lumaCopy.size != image.width * image.height) lumaCopy = ByteArray(image.width * image.height)
                 LumaDownscaler.copyLumaPlane(luma.buffer, luma.rowStride, luma.pixelStride, image.width, image.height, lumaCopy)
@@ -84,6 +90,28 @@ internal class AnalysisFrameSource(
         } finally {
             image.close()
         }
+    }
+
+    private fun grab(buffer: FrameGrabBuffer, image: Image, timestampMillis: Long, rotationDegrees: Int) {
+        val size = image.width * image.height * 3 / 2
+        val data = spareFrame?.takeIf { it.size == size } ?: ByteArray(size)
+        spareFrame = null
+        val luma = image.planes[0]
+        val chromaU = image.planes[1]
+        val chromaV = image.planes[2]
+        yuv420ToNv21(
+            y = luma.buffer,
+            yRowStride = luma.rowStride,
+            yPixelStride = luma.pixelStride,
+            u = chromaU.buffer,
+            v = chromaV.buffer,
+            chromaRowStride = chromaU.rowStride,
+            chromaPixelStride = chromaU.pixelStride,
+            width = image.width,
+            height = image.height,
+            into = data,
+        )
+        spareFrame = buffer.add(GrabbedFrame(timestampMillis, image.width, image.height, data, rotationDegrees))?.nv21
     }
 
     private companion object {

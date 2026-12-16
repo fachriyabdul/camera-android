@@ -153,6 +153,7 @@ CameraConfig(
 | `maxFps` | 12 | Upper bound on frames per second (1..60) |
 | `format` | `Luma` | `Luma` fills `frame.luma` only. `Rgb` also fills `frame.argb`, which costs more CPU |
 | `sharpness` | `false` | Fills `frame.sharpness` with a `SharpnessMap` measured on the camera's own frame. The camera stream is then chosen with at least `max(1280, targetLongEdge)` on its long edge, which costs some CPU and memory |
+| `frameGrab` | `null` | Keeps the last `bufferFrames` full-size camera frames, so a photo can be saved straight from the stream with `PhotoSource.StreamFrame`. The camera stream is then chosen with at least `longEdge` (default 1920) on its long edge. See [Photo source](#photo-source-full-processing-or-stream-frame) |
 
 Every `LumaFrame` is upright, so no rotation is needed. If your collector is slower than the camera, old frames are dropped. Frames pause while a photo is being taken and resume when it has been written.
 
@@ -183,6 +184,7 @@ engine.capturePhoto(
 - `maxFileSizeKb`: lowers the JPEG quality step by step until the file fits; fails with `FileWriteFailed` if it cannot at the minimum quality.
 - `cropQuad`: a `NormalizedQuad` cut out with perspective correction.
 - `limitMotionBlur`: asks the camera for a fixed 30 fps range so the shutter stays at or below about 1/30 s. Off by default. Photos in the dark can come out darker or noisier, and a device that has no fixed 30 fps range ignores it.
+- `source`: `PhotoSource.FullProcessing` (default) takes a normal still. `PhotoSource.StreamFrame` saves a frame that is already streaming. See [Photo source](#photo-source-full-processing-or-stream-frame).
 - Every photo waits up to one second for focus and exposure to settle before the shutter fires, then fires anyway.
 - `displayName` is the file name, extension included. `CaptureMetadata` is deprecated and ignored: the mime type always describes the encoded file.
 
@@ -200,6 +202,48 @@ CameraPreviewHost(
     },
 )
 ```
+
+## Photo source: full processing or stream frame
+
+`capturePhoto` can produce the photo in two ways. The default does not change.
+
+| | `PhotoSource.FullProcessing` (default) | `PhotoSource.StreamFrame` |
+|---|---|---|
+| How | A real still capture with the camera's full photo processing | A frame that is already streaming is saved |
+| Delay after the call | Noticeable: waits for focus and exposure, then the shutter | Almost none: the frame exists already |
+| Which moment | The moment of the shutter, after the call | The frame you name, or the newest one |
+| Resolution | The photo size of the device | The `frameGrab.longEdge` stream size (default 1920 on the long edge) |
+| Image quality | Full noise reduction, sharpening and tone mapping | Lighter processing: darker and noisier in low light |
+| Needs | Nothing | `analysis = FrameAnalysisConfig(frameGrab = FrameGrabConfig())`, back lens |
+
+On one mid-range test device the file was ready about 0.4 s after the call with `StreamFrame`, against about 1.5 s with `FullProcessing`. Measure on your own devices.
+
+```kotlin
+CameraConfig(
+    analysis = FrameAnalysisConfig(
+        format = AnalysisFormat.Rgb,
+        sharpness = true,
+        frameGrab = FrameGrabConfig(longEdge = 1920, bufferFrames = 5, limitMotionBlur = true),
+    ),
+)
+
+engine.analysisFrames.collect { frame ->
+    // judge the frame, then save exactly that frame
+    engine.capturePhoto(
+        PhotoCaptureRequest(
+            displayName = "receipt.jpg",
+            cropQuad = quad,
+            source = PhotoSource.StreamFrame(timestampMillis = frame.timestampMillis),
+        ),
+    )
+}
+```
+
+- `StreamFrame(timestampMillis)` saves the buffered frame with that `LumaFrame.timestampMillis`, so the picture is the one you analysed and a `cropQuad` found on it fits. With `null` it saves the newest frame. A frame is kept for about `bufferFrames / maxFps` seconds: ask for it soon after you received it.
+- Errors: `InvalidConfig` when `frameGrab` is not set or the analysis stream could not be opened (for example on the front lens); `CaptureFailed` when the requested frame is no longer buffered.
+- A stream frame uses the preview's exposure, so in dim light it can be blurry or dark. `FrameGrabConfig.limitMotionBlur = true` (default) keeps the fixed 30 fps range on the preview for that reason, which makes dim scenes darker. `PhotoCaptureRequest.limitMotionBlur` and the focus wait do not apply to `StreamFrame`.
+- Memory: each buffered frame is about 1.5 bytes per pixel (3 MB at 1920x1080). Frames are only copied while `frameGrab` is set.
+- The quality checks (`DocumentQualityGate`, `DocumentPhotoInspector`) work the same on both sources. Expect different sharpness values from the lighter processing, so calibrate on the source you use.
 
 ## Changing things at runtime
 

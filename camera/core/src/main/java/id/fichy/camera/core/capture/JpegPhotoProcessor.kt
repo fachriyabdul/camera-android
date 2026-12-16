@@ -57,11 +57,21 @@ internal class JpegPhotoProcessor(
             return
         }
         pending = null
+        process(params, rotationDegrees = null) { image.readBytesAndClose() }
+    }
+
+    suspend fun handleJpeg(bytes: ByteArray, rotationDegrees: Int) {
+        val params = pending ?: return
+        pending = null
+        process(params, rotationDegrees) { bytes }
+    }
+
+    private suspend fun process(params: Params, rotationDegrees: Int?, jpeg: () -> ByteArray) {
         var reservation: PendingCameraOutput? = null
         try {
-            val decoded = withContext(Dispatchers.IO) { decodeJpeg(image.readBytesAndClose()) }
+            val decoded = withContext(Dispatchers.IO) { decodeJpeg(jpeg()) }
                 ?: error("Decode failed")
-            val oriented = orientedBitmap(decoded, rotationProvider(), isFrontProvider())
+            val oriented = orientedBitmap(decoded, rotationDegrees ?: rotationProvider(), isFrontProvider())
             val outputBitmap = turned(cropped(oriented, params.cropQuad), pendingTurn)
 
             val writePending = outputStore.create(params.displayName, "image/jpeg")

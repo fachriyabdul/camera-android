@@ -10,6 +10,7 @@ import android.media.ImageReader
 import android.os.Handler
 import id.fichy.camera.core.api.media.CapturedMedia
 import id.fichy.camera.core.api.media.PhotoCaptureRequest
+import id.fichy.camera.core.api.media.PhotoSource
 import id.fichy.camera.core.api.result.CameraError
 import id.fichy.camera.core.api.result.CameraResult
 import id.fichy.camera.core.camera2.session.Camera2CaptureRequestFactory
@@ -22,6 +23,8 @@ import id.fichy.camera.core.preview.TexturePreviewRenderer
 import id.fichy.camera.core.state.CameraStateStore
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -54,10 +57,14 @@ internal class PhotoCaptureSession(
     ): CameraResult<CapturedMedia> {
         stateMachine.photoCaptureStarted()
 
-        val usedRunningSession = resources.stillInSession
+        val streamSource = request.source as? PhotoSource.StreamFrame
+        val usedRunningSession = streamSource == null && resources.stillInSession
         val result = try {
-            (if (usedRunningSession) captureInRunningSession(request, device) else null)
-                ?: captureWithOwnSession(request, device)
+            when {
+                streamSource != null -> captureStreamFrame(request, streamSource)
+                usedRunningSession -> captureInRunningSession(request, device) ?: captureWithOwnSession(request, device)
+                else -> captureWithOwnSession(request, device)
+            }
         } catch (t: TimeoutCancellationException) {
             CameraResult.Failure(CameraError.CaptureFailed)
         } catch (t: Throwable) {
@@ -70,6 +77,19 @@ internal class PhotoCaptureSession(
             is CameraResult.Failure -> stateMachine.failure(result.error)
         }
         return result
+    }
+
+    private suspend fun captureStreamFrame(
+        request: PhotoCaptureRequest,
+        source: PhotoSource.StreamFrame,
+    ): CameraResult<CapturedMedia> {
+        val buffer = resources.analysisSource?.grabBuffer ?: return CameraResult.Failure(CameraError.InvalidConfig)
+        val frame = buffer.find(source.timestampMillis) ?: return CameraResult.Failure(CameraError.CaptureFailed)
+        val jpeg = withContext(Dispatchers.Default) { frame.toJpeg() }
+        val done = CompletableDeferred<CameraResult<CapturedMedia>>()
+        imagePipeline.setPending(processorParams(request) { done.complete(it) })
+        imagePipeline.handleJpeg(jpeg, frame.rotationDegrees)
+        return withTimeout(CAPTURE_TIMEOUT_MS) { done.await() }
     }
 
     private suspend fun captureInRunningSession(

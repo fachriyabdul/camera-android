@@ -66,6 +66,7 @@ internal class Camera2PreviewStarter(
             val previewOutputAspect = outputAspectRatio(resources.previewSize)
             val analysis = config.analysis?.takeIf { config.lens == CameraLens.Back }
             val analysisEnabled = analysis != null
+            resources.keepShutterLimited = analysis?.frameGrab?.limitMotionBlur == true
             resources.photoSize = PhotoSizeSelector.select(
                 map = map,
                 preferredAspect = if (analysisEnabled) {

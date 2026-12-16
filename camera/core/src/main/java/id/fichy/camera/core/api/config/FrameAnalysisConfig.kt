@@ -5,9 +5,14 @@ data class FrameAnalysisConfig(
     val maxFps: Int = 12,
     val format: AnalysisFormat = AnalysisFormat.Luma,
     val sharpness: Boolean = false,
+    val frameGrab: FrameGrabConfig? = null,
 ) {
     internal val cameraLongEdge: Int
-        get() = if (sharpness) maxOf(targetLongEdge, SHARPNESS_CAMERA_LONG_EDGE) else targetLongEdge
+        get() = maxOf(
+            targetLongEdge,
+            if (sharpness) SHARPNESS_CAMERA_LONG_EDGE else 0,
+            frameGrab?.longEdge ?: 0,
+        )
 
     init {
         require(targetLongEdge in 16..4096) { "targetLongEdge must be within 16..4096" }

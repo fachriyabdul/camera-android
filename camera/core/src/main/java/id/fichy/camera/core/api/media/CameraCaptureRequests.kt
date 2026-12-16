@@ -8,6 +8,7 @@ data class PhotoCaptureRequest(
     val metadata: CaptureMetadata = CaptureMetadata(),
     val cropQuad: NormalizedQuad? = null,
     val limitMotionBlur: Boolean = false,
+    val source: PhotoSource = PhotoSource.FullProcessing,
 ) {
     init {
         require(displayName.isNotBlank()) { "displayName must not be blank" }

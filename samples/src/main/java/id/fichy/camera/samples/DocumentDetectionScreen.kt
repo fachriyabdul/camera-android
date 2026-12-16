@@ -39,7 +39,9 @@ import id.fichy.camera.core.api.analysis.NormalizedQuad
 import id.fichy.camera.core.api.config.AnalysisFormat
 import id.fichy.camera.core.api.config.CameraConfig
 import id.fichy.camera.core.api.config.FrameAnalysisConfig
+import id.fichy.camera.core.api.config.FrameGrabConfig
 import id.fichy.camera.core.api.media.PhotoCaptureRequest
+import id.fichy.camera.core.api.media.PhotoSource
 import id.fichy.camera.core.api.result.CameraResult
 import id.fichy.camera.core.api.state.FocusState
 import id.fichy.camera.document.DocumentLock
@@ -67,8 +69,16 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
     val scanner = remember(mlDetector) { DocumentScanner(mlDetector) }
     val log = remember(mlDetector) { DocumentLog(mlDetector != null) }
     val focusThrottle = remember { FocusThrottle() }
-    val config = remember {
-        CameraConfig(analysis = FrameAnalysisConfig(format = AnalysisFormat.Rgb, sharpness = true))
+    var useFrameGrab by remember { mutableStateOf(false) }
+    val grabNow by rememberUpdatedState(useFrameGrab)
+    val config = remember(useFrameGrab) {
+        CameraConfig(
+            analysis = FrameAnalysisConfig(
+                format = AnalysisFormat.Rgb,
+                sharpness = true,
+                frameGrab = if (useFrameGrab) FrameGrabConfig() else null,
+            ),
+        )
     }
 
     var snapshot by remember { mutableStateOf<ScanSnapshot?>(null) }
@@ -86,12 +96,13 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
     fun currentTarget(): FocusTarget? =
         latestSnapshot?.focusTarget(latestViewSize.width.toFloat(), latestViewSize.height.toFloat())
 
-    suspend fun shoot(quad: NormalizedQuad?, label: String): DocumentShot? {
+    suspend fun shoot(quad: NormalizedQuad?, label: String, frameTimestamp: Long?): DocumentShot? {
         val outcome = engine.capturePhoto(
             PhotoCaptureRequest(
                 displayName = "document_${System.currentTimeMillis()}.jpg",
                 cropQuad = quad,
                 limitMotionBlur = true,
+                source = if (grabNow) PhotoSource.StreamFrame(frameTimestamp) else PhotoSource.FullProcessing,
             ),
         )
         return when (outcome) {
@@ -114,29 +125,31 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
         }
     }
 
-    suspend fun awaitReadyGate(): NormalizedQuad? {
+    suspend fun awaitReadyGate(): Pair<NormalizedQuad, Long>? {
         val deadline = SystemClock.elapsedRealtime() + RETRY_GATE_WAIT_MILLIS
         while (SystemClock.elapsedRealtime() < deadline) {
             val current = snapshot
             val lock = current?.lock
             val gate = current?.gate
             if (lock is DocumentLock.Locked && (gate == QualityGateState.Ready || gate == QualityGateState.TimedOut)) {
-                return lock.quad
+                return lock.quad to current.timestamp
             }
             delay(RETRY_POLL_MILLIS)
         }
         return null
     }
 
-    fun capture(quad: NormalizedQuad?, auto: Boolean) {
+    fun capture(quad: NormalizedQuad?, auto: Boolean, frameTimestamp: Long?) {
         if (capturing) return
         capturing = true
         scope.launch {
             val focusWasLocked = engine.state.value.focus is FocusState.Locked
             val trigger = latestSnapshot
-            log.add("ambil auto=$auto gate=${trigger?.gate ?: "-"} tajam preview=${trigger?.sharpness.sharpnessText()}")
-            if (auto) engine.lockFocus() else currentTarget()?.let { engine.focusAt(it.x, it.y) }
-            var best = shoot(quad, "1")
+            log.add("ambil auto=$auto sumber=${if (grabNow) "frame" else "isp"} gate=${trigger?.gate ?: "-"} tajam preview=${trigger?.sharpness.sharpnessText()}")
+            if (!grabNow) {
+                if (auto) engine.lockFocus() else currentTarget()?.let { engine.focusAt(it.x, it.y) }
+            }
+            var best = shoot(quad, "1", frameTimestamp)
             var retried = false
             val first = best
             if (auto && first != null && !first.quality.isAcceptable) {
@@ -144,16 +157,16 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
                 log.add("foto 1 ditolak, menunggu gate untuk ulang")
                 scanner.reset()
                 snapshot = null
-                val retryQuad = awaitReadyGate()
-                if (retryQuad == null) log.add("ulang dilewati: gate tidak siap")
-                val second = retryQuad?.let { shoot(it, "2") }
+                val retry = awaitReadyGate()
+                if (retry == null) log.add("ulang dilewati: gate tidak siap")
+                val second = retry?.let { shoot(it.first, "2", it.second) }
                 if (second != null) {
                     retried = true
                     best = keepBetter(first, second)
                     log.add("dipilih foto ${if (best === first) "1" else "2"}")
                 }
             }
-            if (auto && !focusWasLocked) engine.unlockFocus()
+            if (auto && !grabNow && !focusWasLocked) engine.unlockFocus()
             best?.let { shot ->
                 result = DocumentResult(shot.bitmap)
                 message = shot.summary(retried)
@@ -182,7 +195,7 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
             }
             val gate = scanned.gate
             val gateOpen = gate == QualityGateState.Ready || gate == QualityGateState.TimedOut
-            if (autoCaptureNow && lock is DocumentLock.Locked && gateOpen) capture(lock.quad, auto = true)
+            if (autoCaptureNow && lock is DocumentLock.Locked && gateOpen) capture(lock.quad, auto = true, frameTimestamp = scanned.timestamp)
         }
     }
 
@@ -231,11 +244,17 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
                     enabled = state.canCapturePhoto && !capturing,
                     onClick = {
                         val lock = snapshot?.lock
-                        capture((lock as? DocumentLock.Locked)?.quad ?: (lock as? DocumentLock.Tracking)?.quad, auto = false)
+                        capture(
+                            (lock as? DocumentLock.Locked)?.quad ?: (lock as? DocumentLock.Tracking)?.quad,
+                            auto = false,
+                            frameTimestamp = snapshot?.timestamp,
+                        )
                     },
                 ) { Text("Ambil") }
                 Text("Otomatis", style = MaterialTheme.typography.labelMedium)
                 Switch(checked = autoCapture, onCheckedChange = { autoCapture = it })
+                Text("Frame grab", style = MaterialTheme.typography.labelMedium)
+                Switch(checked = useFrameGrab, onCheckedChange = { useFrameGrab = it })
             }
         }
     }

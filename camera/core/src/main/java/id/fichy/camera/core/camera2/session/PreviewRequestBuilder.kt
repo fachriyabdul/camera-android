@@ -24,7 +24,7 @@ internal class PreviewRequestBuilder(
             zoomRatio = resources.zoomRatio,
             focus = resources.focus,
         ).apply {
-            if (resources.limitShutter) limitShutter(characteristics)
+            if (resources.limitShutter || resources.keepShutterLimited) limitShutter(characteristics)
         }
 
     fun repeating(): CaptureRequest.Builder? {
