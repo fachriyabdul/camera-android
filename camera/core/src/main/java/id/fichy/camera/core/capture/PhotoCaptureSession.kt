@@ -18,6 +18,7 @@ import id.fichy.camera.core.camera2.session.Camera2SessionFactory
 import id.fichy.camera.core.camera2.session.Camera2SessionResources
 import id.fichy.camera.core.camera2.session.PreviewSessionController
 import id.fichy.camera.core.camera2.session.StillReadinessWatcher
+import id.fichy.camera.core.camera2.session.failureDisablesInSessionStill
 import id.fichy.camera.core.error.toCameraError
 import id.fichy.camera.core.preview.TexturePreviewRenderer
 import id.fichy.camera.core.state.CameraStateStore
@@ -71,7 +72,10 @@ internal class PhotoCaptureSession(
             if (t is CancellationException) throw t
             CameraResult.Failure(t.toCameraError(CameraError.CaptureFailed))
         }
-        if (usedRunningSession && result is CameraResult.Failure) resources.stillInSession = false
+        if (usedRunningSession && result is CameraResult.Failure && failureDisablesInSessionStill(result.error)) {
+            resources.stillInSession = false
+            resources.inSessionStillDisabled = true
+        }
         when (result) {
             is CameraResult.Success -> stateMachine.photoCaptured(result.data)
             is CameraResult.Failure -> stateMachine.failure(result.error)
@@ -87,9 +91,14 @@ internal class PhotoCaptureSession(
         val frame = buffer.find(source.timestampMillis) ?: return CameraResult.Failure(CameraError.CaptureFailed)
         val jpeg = withContext(Dispatchers.Default) { frame.toJpeg() }
         val done = CompletableDeferred<CameraResult<CapturedMedia>>()
-        imagePipeline.setPending(processorParams(request) { done.complete(it) })
-        imagePipeline.handleJpeg(jpeg, frame.rotationDegrees)
-        return withTimeout(CAPTURE_TIMEOUT_MS) { done.await() }
+        val params = processorParams(request) { done.complete(it) }
+        imagePipeline.setPending(params)
+        try {
+            imagePipeline.handleJpeg(jpeg, frame.rotationDegrees)
+            return done.await()
+        } finally {
+            imagePipeline.clearPending(params)
+        }
     }
 
     private suspend fun captureInRunningSession(
@@ -126,25 +135,32 @@ internal class PhotoCaptureSession(
             }
         } finally {
             withContext(NonCancellable) {
-                previewSession.createPreview()
-                stillReaders.close()
+                if (previewSession.createPreview() is CameraResult.Failure) stillReaders.close()
             }
         }
 
     private suspend fun awaitPhoto(
         request: PhotoCaptureRequest,
         trigger: (onFailed: () -> Unit) -> Unit,
-    ): CameraResult<CapturedMedia> =
-        withTimeout(CAPTURE_TIMEOUT_MS) {
-            suspendCancellableCoroutine { cont ->
-                imagePipeline.setPending(processorParams(request) { cont.finish(it) })
-                try {
-                    trigger { cont.finish(CameraResult.Failure(CameraError.CaptureFailed)) }
-                } catch (t: Throwable) {
-                    cont.finish(CameraResult.Failure(t.toCameraError(CameraError.CaptureFailed)))
+    ): CameraResult<CapturedMedia> {
+        var pendingParams: JpegPhotoProcessor.Params? = null
+        try {
+            return withTimeout(CAPTURE_TIMEOUT_MS) {
+                suspendCancellableCoroutine { cont ->
+                    val params = processorParams(request) { cont.finish(it) }
+                    pendingParams = params
+                    imagePipeline.setPending(params)
+                    try {
+                        trigger { cont.finish(CameraResult.Failure(CameraError.CaptureFailed)) }
+                    } catch (t: Throwable) {
+                        cont.finish(CameraResult.Failure(t.toCameraError(CameraError.CaptureFailed)))
+                    }
                 }
             }
+        } finally {
+            pendingParams?.let(imagePipeline::clearPending)
         }
+    }
 
     private fun processorParams(
         request: PhotoCaptureRequest,

@@ -46,6 +46,11 @@ internal class AnalysisFrameSource(
 
     fun close() {
         runCatching { reader.setOnImageAvailableListener(null, null) }
+        val posted = handler.post { release() }
+        if (!posted) release()
+    }
+
+    private fun release() {
         runCatching { reader.close() }
         grabBuffer?.clear()
         thread.quitSafely()
@@ -115,7 +120,7 @@ internal class AnalysisFrameSource(
     }
 
     private fun sharpnessOf(planes: Planes, width: Int, height: Int, rotation: Int): SharpnessMap {
-        val factor = maxOf(1, maxOf(width, height) / SHARPNESS_REFERENCE_EDGE)
+        val factor = sharpnessScaleFactor(maxOf(width, height))
         val heapLuma = planes.luma
             .takeIf { it.hasArray() && planes.lumaPixelStride == 1 && planes.lumaRowStride == width }
             ?.array()
@@ -169,6 +174,5 @@ internal class AnalysisFrameSource(
 
     private companion object {
         const val MAX_IMAGES = 3
-        const val SHARPNESS_REFERENCE_EDGE = 1000
     }
 }

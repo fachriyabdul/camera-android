@@ -130,7 +130,10 @@ internal class PreviewSessionController(
     private suspend fun createSession(device: CameraDevice, previewSurface: Surface): CameraCaptureSession {
         val analysisSurface = resources.analysisSource?.surface
         var failure: Throwable? = null
-        for (shape in previewSessionShapes(hasAnalysis = analysisSurface != null, hasStill = stillReaders != null)) {
+        for (shape in previewSessionShapes(
+            hasAnalysis = analysisSurface != null,
+            hasStill = stillReaders != null && !resources.inSessionStillDisabled,
+        )) {
             try {
                 val stillSurface = if (shape.still) stillReaders?.create()?.surface else null
                 val session = sessionFactory.createSession(

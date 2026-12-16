@@ -1,6 +1,9 @@
 package id.fichy.camera.core.camera2.session
 
+import id.fichy.camera.core.api.result.CameraError
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreviewSessionShapesTest {
@@ -52,5 +55,13 @@ class PreviewSessionShapesTest {
         assertEquals(listOf("p", "a", "s"), Camera2SurfaceTargets.previewSessionOutputs("p", "a", "s"))
         assertEquals(listOf("p", "s"), Camera2SurfaceTargets.previewSessionOutputs("p", null, "s"))
         assertEquals(listOf("p"), Camera2SurfaceTargets.previewSessionOutputs("p"))
+    }
+
+    @Test
+    fun onlyACaptureFailureDisablesTheInSessionStill() {
+        assertTrue(failureDisablesInSessionStill(CameraError.CaptureFailed))
+        assertFalse(failureDisablesInSessionStill(CameraError.FileWriteFailed))
+        assertFalse(failureDisablesInSessionStill(CameraError.StorageUnavailable))
+        assertFalse(failureDisablesInSessionStill(CameraError.InvalidConfig))
     }
 }

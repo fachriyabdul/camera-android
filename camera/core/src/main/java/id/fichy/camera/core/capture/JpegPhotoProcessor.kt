@@ -37,32 +37,33 @@ internal class JpegPhotoProcessor(
         val onResult: (Result<CapturedMedia>) -> Unit,
     )
 
-    @Volatile
-    private var pending: Params? = null
+    private val pending = PendingSlot<Params>()
 
     @Volatile
     private var pendingTurn = 0
 
     fun setPending(params: Params) {
         pendingTurn = outputTurnProvider()
-        pending = params
+        pending.set(params)
+    }
+
+    fun clearPending(params: Params) {
+        pending.clearIf(params)
     }
 
     fun newImageReader(w: Int, h: Int, listener: (Image) -> Unit): ImageReader =
         newStillImageReader(w, h, listener)
 
     suspend fun handleStill(image: Image) {
-        val params = pending ?: run {
+        val params = pending.take() ?: run {
             image.close()
             return
         }
-        pending = null
         process(params, rotationDegrees = null) { image.readBytesAndClose() }
     }
 
     suspend fun handleJpeg(bytes: ByteArray, rotationDegrees: Int) {
-        val params = pending ?: return
-        pending = null
+        val params = pending.take() ?: return
         process(params, rotationDegrees) { bytes }
     }
 

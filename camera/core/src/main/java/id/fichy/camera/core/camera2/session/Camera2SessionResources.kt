@@ -19,6 +19,7 @@ internal class Camera2SessionResources(
     var stillInSession: Boolean = false
     var limitShutter: Boolean = false
     var keepShutterLimited: Boolean = false
+    var inSessionStillDisabled: Boolean = false
     var previewSize: Size = Size(0, 0)
     var photoSize: Size = Size(0, 0)
     var videoSize: Size? = null
@@ -56,6 +57,7 @@ internal class Camera2SessionResources(
         imageReader = null
         closeAnalysis()
         keepShutterLimited = false
+        inSessionStillDisabled = false
         previewSize = Size(0, 0)
         photoSize = Size(0, 0)
         videoSize = null
