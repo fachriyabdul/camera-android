@@ -1,18 +1,18 @@
 package id.fichy.camera.document.quality
 
-import kotlin.math.sqrt
+import kotlin.math.abs
 
 private const val MIN_TILE_PIXELS = 50
 private const val MIN_TILE_CONTRAST = 60
 private const val LOW_PERCENTILE = 0.02f
 private const val HIGH_PERCENTILE = 0.98f
 private const val LUMA_LEVELS = 256
-private const val GRADIENT_LEVELS = 362
 
 internal fun photoEdgeSharpness(luma: ByteArray, width: Int, height: Int, columns: Int, rows: Int): Float? {
     val scores = ArrayList<Float>(columns * rows)
     val lumaHistogram = IntArray(LUMA_LEVELS)
-    val gradientHistogram = IntArray(GRADIENT_LEVELS)
+    val horizontalHistogram = IntArray(LUMA_LEVELS)
+    val verticalHistogram = IntArray(LUMA_LEVELS)
     for (row in 0 until rows) {
         for (column in 0 until columns) {
             val left = column * width / columns
@@ -20,22 +20,26 @@ internal fun photoEdgeSharpness(luma: ByteArray, width: Int, height: Int, column
             val top = row * height / rows
             val bottom = minOf((row + 1) * height / rows, height - 1)
             lumaHistogram.fill(0)
-            gradientHistogram.fill(0)
+            horizontalHistogram.fill(0)
+            verticalHistogram.fill(0)
             var count = 0
             for (y in top until bottom) {
                 for (x in left until right) {
                     val here = luma[y * width + x].toInt() and 0xFF
-                    val dx = (luma[y * width + x + 1].toInt() and 0xFF) - here
-                    val dy = (luma[(y + 1) * width + x].toInt() and 0xFF) - here
+                    val dx = abs((luma[y * width + x + 1].toInt() and 0xFF) - here)
+                    val dy = abs((luma[(y + 1) * width + x].toInt() and 0xFF) - here)
                     lumaHistogram[here]++
-                    gradientHistogram[sqrt((dx * dx + dy * dy).toFloat()).toInt()]++
+                    horizontalHistogram[dx]++
+                    verticalHistogram[dy]++
                     count++
                 }
             }
             if (count < MIN_TILE_PIXELS) continue
             val contrast = percentile(lumaHistogram, count, HIGH_PERCENTILE) - percentile(lumaHistogram, count, LOW_PERCENTILE)
             if (contrast < MIN_TILE_CONTRAST) continue
-            scores.add(percentile(gradientHistogram, count, HIGH_PERCENTILE).toFloat() / contrast)
+            val horizontal = percentile(horizontalHistogram, count, HIGH_PERCENTILE)
+            val vertical = percentile(verticalHistogram, count, HIGH_PERCENTILE)
+            scores.add(minOf(horizontal, vertical).toFloat() / contrast)
         }
     }
     if (scores.isEmpty()) return null

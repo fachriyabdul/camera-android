@@ -71,6 +71,22 @@ class DocumentPhotoInspectorTest {
     }
 
     @Test
+    fun blurAlongOneAxisIsBlurry() {
+        val sharp = blocks(600, 1568)
+        val verticalOnly = ByteArray(sharp.size) { index ->
+            val x = index % 600
+            val y = index / 600
+            var sum = 0
+            for (offset in -4..4) sum += sharp[(y + offset).coerceIn(0, 1567) * 600 + x].toInt() and 0xFF
+            (sum / 9).toByte()
+        }
+
+        val quality = DocumentPhotoInspector.inspectLuma(verticalOnly, 600, 1568)
+
+        assertEquals(setOf(DocumentQualityIssue.Blurry), quality.issues)
+    }
+
+    @Test
     fun aNarrowPhotoIsTooSmall() {
         val quality = DocumentPhotoInspector.inspectLuma(blocks(300, 1568), 300, 1568)
 
