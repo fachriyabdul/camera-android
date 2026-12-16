@@ -16,6 +16,8 @@ internal class Camera2SessionResources(
     var cameraDevice: CameraDevice? = null
     var session: CameraCaptureSession? = null
     var imageReader: ImageReader? = null
+    var stillInSession: Boolean = false
+    var limitShutter: Boolean = false
     var previewSize: Size = Size(0, 0)
     var photoSize: Size = Size(0, 0)
     var videoSize: Size? = null
@@ -36,6 +38,8 @@ internal class Camera2SessionResources(
         runCatching { session?.close() }
         session = null
         recorderSurface = null
+        stillInSession = false
+        limitShutter = false
     }
 
     fun closeAll() {

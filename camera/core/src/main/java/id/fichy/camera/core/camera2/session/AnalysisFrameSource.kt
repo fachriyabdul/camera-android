@@ -27,6 +27,9 @@ internal class AnalysisFrameSource(
     private var lastFrameMillis = 0L
     private var lumaCopy = ByteArray(0)
 
+    @Volatile
+    var paused = false
+
     val surface: Surface
         get() = reader.surface
 
@@ -43,6 +46,7 @@ internal class AnalysisFrameSource(
     private fun onImageAvailable(imageReader: ImageReader) {
         val image = runCatching { imageReader.acquireLatestImage() }.getOrNull() ?: return
         try {
+            if (paused) return
             val now = SystemClock.elapsedRealtime()
             if (now - lastFrameMillis < minIntervalMillis) return
             lastFrameMillis = now

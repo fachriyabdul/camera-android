@@ -154,7 +154,7 @@ CameraConfig(
 | `format` | `Luma` | `Luma` fills `frame.luma` only. `Rgb` also fills `frame.argb`, which costs more CPU |
 | `sharpness` | `false` | Fills `frame.sharpness` with a `SharpnessMap` measured on the camera's own frame. The camera stream is then chosen with at least `max(1280, targetLongEdge)` on its long edge, which costs some CPU and memory |
 
-Every `LumaFrame` is upright, so no rotation is needed. If your collector is slower than the camera, old frames are dropped.
+Every `LumaFrame` is upright, so no rotation is needed. If your collector is slower than the camera, old frames are dropped. Frames pause while a photo is being taken and resume when it has been written.
 
 `frame.sharpness` is a grid of 12 columns by 16 rows (16 by 12 for a landscape frame) in the same coordinates as the frame. Each cell is the variance of the Laplacian divided by the variance of the luma, so it does not depend on brightness; `at(column, row)` is `null` for cells with almost no texture. Scores compare well between frames of the same scene; the absolute values depend on the content, so calibrate any threshold on your own documents.
 

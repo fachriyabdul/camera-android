@@ -2,6 +2,8 @@ package id.fichy.camera.core.camera2.session
 
 import android.hardware.camera2.CaptureResult
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal fun isReadyForStill(afState: Int?, aeState: Int?): Boolean {
@@ -28,4 +30,28 @@ internal class StillReadinessWatcher {
             true
         } ?: false
     }
+}
+
+internal class StillReadinessTracker {
+    private val ready = MutableStateFlow(false)
+    private val lock = Any()
+    private var generation = 0
+
+    fun begin(): Int = synchronized(lock) {
+        generation++
+        ready.value = false
+        generation
+    }
+
+    fun onState(generation: Int, afState: Int?, aeState: Int?) {
+        synchronized(lock) {
+            if (generation == this.generation) ready.value = isReadyForStill(afState, aeState)
+        }
+    }
+
+    suspend fun await(timeoutMillis: Long): Boolean =
+        withTimeoutOrNull(timeoutMillis) {
+            ready.first { it }
+            true
+        } ?: false
 }

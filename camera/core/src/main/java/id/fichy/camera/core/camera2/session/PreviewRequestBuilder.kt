@@ -23,7 +23,9 @@ internal class PreviewRequestBuilder(
             analysisSurface = resources.analysisSource?.surface,
             zoomRatio = resources.zoomRatio,
             focus = resources.focus,
-        )
+        ).apply {
+            if (resources.limitShutter) limitShutter(characteristics)
+        }
 
     fun repeating(): CaptureRequest.Builder? {
         val device = resources.cameraDevice ?: return null

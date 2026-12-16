@@ -22,10 +22,8 @@ import id.fichy.camera.core.preview.TexturePreviewRenderer
 import id.fichy.camera.core.state.CameraStateStore
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -36,8 +34,8 @@ internal class PhotoCaptureSession(
     private val resources: Camera2SessionResources,
     sessionFactory: Camera2SessionFactory,
     private val backgroundHandler: Handler,
-    private val scope: CoroutineScope,
     private val imagePipeline: JpegPhotoProcessor,
+    private val stillReaders: StillReaderProvider,
     private val stateMachine: CameraStateStore,
     private val previewSession: PreviewSessionController,
     private val characteristicsProvider: () -> CameraCharacteristics?,
@@ -56,23 +54,17 @@ internal class PhotoCaptureSession(
     ): CameraResult<CapturedMedia> {
         stateMachine.photoCaptureStarted()
 
+        val usedRunningSession = resources.stillInSession
         val result = try {
-            val reader = newStillReader()
-            val readiness = StillReadinessWatcher()
-            val photoSession = sessionOpener.open(device, reader, readiness, request.limitMotionBlur)
-            readiness.await(READINESS_TIMEOUT_MS)
-            awaitPhoto(request, device, reader, photoSession)
+            (if (usedRunningSession) captureInRunningSession(request, device) else null)
+                ?: captureWithOwnSession(request, device)
         } catch (t: TimeoutCancellationException) {
             CameraResult.Failure(CameraError.CaptureFailed)
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
             CameraResult.Failure(t.toCameraError(CameraError.CaptureFailed))
-        } finally {
-            withContext(NonCancellable) {
-                previewSession.createPreview()
-                closeStillReader()
-            }
         }
+        if (usedRunningSession && result is CameraResult.Failure) resources.stillInSession = false
         when (result) {
             is CameraResult.Success -> stateMachine.photoCaptured(result.data)
             is CameraResult.Failure -> stateMachine.failure(result.error)
@@ -80,17 +72,54 @@ internal class PhotoCaptureSession(
         return result
     }
 
-    private suspend fun awaitPhoto(
+    private suspend fun captureInRunningSession(
         request: PhotoCaptureRequest,
         device: CameraDevice,
-        reader: ImageReader,
-        photoSession: CameraCaptureSession,
+    ): CameraResult<CapturedMedia>? {
+        val reader = resources.imageReader ?: return null
+        val session = resources.session ?: return null
+        val limited = request.limitMotionBlur
+        resources.analysisSource?.paused = true
+        try {
+            if (limited) previewSession.setShutterLimited(true)
+            previewSession.awaitReadyForStill(READINESS_TIMEOUT_MS)
+            return awaitPhoto(request) { onFailed ->
+                triggerStill(device, reader, session, limited, stopRepeating = false, onCaptureFailed = onFailed)
+            }
+        } finally {
+            resources.analysisSource?.paused = false
+            if (limited) withContext(NonCancellable) { previewSession.setShutterLimited(false) }
+        }
+    }
+
+    private suspend fun captureWithOwnSession(
+        request: PhotoCaptureRequest,
+        device: CameraDevice,
+    ): CameraResult<CapturedMedia> =
+        try {
+            val reader = stillReaders.create()
+            val readiness = StillReadinessWatcher()
+            val photoSession = sessionOpener.open(device, reader, readiness, request.limitMotionBlur)
+            readiness.await(READINESS_TIMEOUT_MS)
+            awaitPhoto(request) { onFailed ->
+                triggerStill(device, reader, photoSession, request.limitMotionBlur, stopRepeating = true, onCaptureFailed = onFailed)
+            }
+        } finally {
+            withContext(NonCancellable) {
+                previewSession.createPreview()
+                stillReaders.close()
+            }
+        }
+
+    private suspend fun awaitPhoto(
+        request: PhotoCaptureRequest,
+        trigger: (onFailed: () -> Unit) -> Unit,
     ): CameraResult<CapturedMedia> =
         withTimeout(CAPTURE_TIMEOUT_MS) {
             suspendCancellableCoroutine { cont ->
                 imagePipeline.setPending(processorParams(request) { cont.finish(it) })
                 try {
-                    triggerStill(device, reader, photoSession, request.limitMotionBlur) { cont.finish(CameraResult.Failure(CameraError.CaptureFailed)) }
+                    trigger { cont.finish(CameraResult.Failure(CameraError.CaptureFailed)) }
                 } catch (t: Throwable) {
                     cont.finish(CameraResult.Failure(t.toCameraError(CameraError.CaptureFailed)))
                 }
@@ -119,6 +148,7 @@ internal class PhotoCaptureSession(
         reader: ImageReader,
         photoSession: CameraCaptureSession,
         limitMotionBlur: Boolean,
+        stopRepeating: Boolean,
         onCaptureFailed: () -> Unit,
     ) {
         val captureRequest = Camera2CaptureRequestFactory.still(
@@ -129,7 +159,7 @@ internal class PhotoCaptureSession(
             focus = resources.focus,
             limitMotionBlur = limitMotionBlur,
         )
-        photoSession.stopRepeating()
+        if (stopRepeating) photoSession.stopRepeating()
         photoSession.capture(
             captureRequest.build(),
             object : CameraCaptureSession.CaptureCallback() {
@@ -147,25 +177,6 @@ internal class PhotoCaptureSession(
 
     private fun CancellableContinuation<CameraResult<CapturedMedia>>.finish(result: CameraResult<CapturedMedia>) {
         if (isActive) resume(result) { _, _, _ -> }
-    }
-
-    private fun newStillReader(): ImageReader {
-        closeStillReader()
-        val size = resources.photoSize
-        require(size.width > 0 && size.height > 0) { "Invalid photo size" }
-        return imagePipeline.newImageReader(
-            w = size.width,
-            h = size.height,
-        ) { image ->
-            scope.launch { imagePipeline.handleStill(image) }
-        }.also { reader ->
-            resources.imageReader = reader
-        }
-    }
-
-    private fun closeStillReader() {
-        runCatching { resources.imageReader?.close() }
-        resources.imageReader = null
     }
 
     private companion object {

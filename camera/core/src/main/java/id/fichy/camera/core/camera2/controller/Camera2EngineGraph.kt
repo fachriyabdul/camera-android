@@ -9,6 +9,7 @@ import id.fichy.camera.core.camera2.session.Camera2PreviewStarter
 import id.fichy.camera.core.camera2.session.FocusController
 import id.fichy.camera.core.camera2.session.PreviewSessionController
 import id.fichy.camera.core.capture.PhotoCaptureSession
+import id.fichy.camera.core.capture.StillReaderProvider
 import id.fichy.camera.core.concurrency.CameraThreadContext
 import id.fichy.camera.core.preview.TexturePreviewRenderer
 import id.fichy.camera.core.recording.VideoRecordingSession
@@ -81,6 +82,12 @@ internal class Camera2EngineGraph(
         previewCropProvider = { photoPreviewCrop(cameraConfigProvider().streamConfig) },
     )
 
+    private val stillReaders = StillReaderProvider(
+        resources = resources,
+        imagePipeline = imagePipeline,
+        scope = executionContext.scope,
+    )
+
     val previewSession = PreviewSessionController(
         resources = resources,
         textureViewController = textureViewController,
@@ -88,6 +95,7 @@ internal class Camera2EngineGraph(
         backgroundHandler = executionContext.backgroundHandler,
         characteristicsProvider = { lensRegistry.characteristics(cameraConfigProvider().lens) },
         streamConfigProvider = { cameraConfigProvider().streamConfig },
+        stillReaders = stillReaders,
     )
     val focus = FocusController(
         resources = resources,
@@ -103,8 +111,8 @@ internal class Camera2EngineGraph(
         resources = resources,
         sessionFactory = sessionFactory,
         backgroundHandler = executionContext.backgroundHandler,
-        scope = executionContext.scope,
         imagePipeline = imagePipeline,
+        stillReaders = stillReaders,
         stateMachine = stateMachine,
         previewSession = previewSession,
         characteristicsProvider = { lensRegistry.characteristics(cameraConfigProvider().lens) },
