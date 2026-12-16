@@ -1,6 +1,7 @@
 package id.fichy.camera.core.api.config
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -9,11 +10,12 @@ import org.junit.Test
 class FrameGrabConfigTest {
 
     @Test
-    fun defaultsAskForA1920PixelStreamAndFiveBufferedFrames() {
+    fun defaultsAskForA1920PixelStreamAndFiveBufferedFramesWithoutLockingTheFrameRate() {
         val config = FrameGrabConfig()
         assertEquals(1920, config.longEdge)
         assertEquals(5, config.bufferFrames)
-        assertTrue(config.limitMotionBlur)
+        assertFalse(config.limitMotionBlur)
+        assertTrue(FrameGrabConfig(limitMotionBlur = true).limitMotionBlur)
     }
 
     @Test
