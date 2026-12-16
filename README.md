@@ -247,6 +247,67 @@ engine.analysisFrames.collect { frame ->
 - `limitMotionBlur = true` (off by default) has a cost: the fixed 30 fps range makes the camera and the preview work about twice as hard in dim light, where the camera would otherwise run slower. On a mid-range device the detector then took about 100 ms longer per frame and the preview was visibly less smooth and darker.
 - The quality checks (`DocumentQualityGate`, `DocumentPhotoInspector`) work the same on both sources. Expect different sharpness values from the lighter processing, so calibrate on the source you use.
 
+### Example: document capture with a quality gate and a stream frame
+
+`camera-document` judges every analysis frame; `StreamFrame` then saves exactly the frame it judged.
+
+```kotlin
+val config = CameraConfig(
+    analysis = FrameAnalysisConfig(
+        format = AnalysisFormat.Rgb,
+        sharpness = true,
+        maxFps = 6,
+        frameGrab = FrameGrabConfig(),
+    ),
+)
+
+CameraPreviewHost(engine = engine, config = config, modifier = Modifier.fillMaxSize())
+
+val detector = OnnxDocumentQuadDetector(modelBytes)
+val tracker = QuadStabilityTracker()
+val gate = DocumentQualityGate()
+
+engine.analysisFrames.collect { frame ->
+    val lock = tracker.update(detector.detect(frame), frame.timestampMillis)
+    when (val state = gate.update(frame, lock)) {
+        QualityGateState.Ready, QualityGateState.TimedOut -> {
+            val quad = (lock as DocumentLock.Locked).quad
+            val outcome = engine.capturePhoto(
+                PhotoCaptureRequest(
+                    displayName = "receipt.jpg",
+                    cropQuad = quad,
+                    source = PhotoSource.StreamFrame(timestampMillis = frame.timestampMillis),
+                ),
+            )
+            tracker.reset()
+            gate.reset()
+            when (outcome) {
+                is CameraResult.Success -> {
+                    val bitmap = BitmapFactory.decodeFile(outcome.data.uri.path)
+                    val quality = DocumentPhotoInspector.inspect(bitmap)
+                    if (!quality.isAcceptable) askToRetake(quality.issues)
+                }
+                is CameraResult.Failure -> showError(outcome.error)
+            }
+        }
+        is QualityGateState.Waiting -> showHint(state.issue)
+        null -> Unit
+    }
+}
+```
+
+- Pass `frame.timestampMillis` of the frame you just judged and call `capturePhoto` right away: a frame stays buffered for about `bufferFrames / maxFps` seconds.
+- Reset the tracker and the gate after the capture, or the next frame fires another one.
+- The library never rejects a photo by itself. Show `quality.issues` (`Blurry`, `TooDark`, `TooBright`, `TooSmall`) and let the user retake, as above. The sample retakes once on its own and keeps the better photo.
+- The file is smaller than a full-processing photo: on a mid-range test device a cropped receipt was 437 to 683 px wide, still readable. Check it against the reader you use.
+
+| Setting | Advice |
+|---|---|
+| `maxFps` | Match what your detector can keep up with (the sample uses 6). Frames you do not read are still processed. |
+| `FrameGrabConfig.longEdge` | 1920 by default. Larger gives more detail and costs more CPU and memory. |
+| `FrameGrabConfig.limitMotionBlur` | Off by default. On: less blur, but a darker preview and a heavier camera pipeline in dim light. |
+| `DocumentQualityConfig` | The thresholds were calibrated on one phone and a few receipts. Calibrate them on your devices. |
+
 ## Changing things at runtime
 
 ```kotlin
