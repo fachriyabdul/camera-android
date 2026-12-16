@@ -52,6 +52,35 @@ internal object LumaDownscaler {
         }
     }
 
+    fun boxDownscale(source: ByteArray, width: Int, height: Int, factor: Int, into: ByteArray) {
+        val outWidth = width / factor
+        val outHeight = height / factor
+        val area = factor * factor
+        if (factor == 2) {
+            for (oy in 0 until outHeight) {
+                val top = oy * 2 * width
+                val bottom = top + width
+                for (ox in 0 until outWidth) {
+                    val left = ox * 2
+                    val sum = (source[top + left].toInt() and 0xFF) + (source[top + left + 1].toInt() and 0xFF) +
+                        (source[bottom + left].toInt() and 0xFF) + (source[bottom + left + 1].toInt() and 0xFF)
+                    into[oy * outWidth + ox] = (sum shr 2).toByte()
+                }
+            }
+            return
+        }
+        for (oy in 0 until outHeight) {
+            for (ox in 0 until outWidth) {
+                var sum = 0
+                for (dy in 0 until factor) {
+                    val rowStart = (oy * factor + dy) * width + ox * factor
+                    for (dx in 0 until factor) sum += source[rowStart + dx].toInt() and 0xFF
+                }
+                into[oy * outWidth + ox] = (sum / area).toByte()
+            }
+        }
+    }
+
     fun upright(
         plane: ByteBuffer,
         rowStride: Int,

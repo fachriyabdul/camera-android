@@ -27,13 +27,24 @@ internal fun yuv420ToNv21(
             for (column in 0 until width) into[row * width + column] = y.get(rowStart + column * yPixelStride)
         }
     }
+    val chromaColumns = width / 2
+    val span = (chromaColumns - 1) * chromaPixelStride + 1
+    val rowU = ByteArray(span)
+    val rowV = ByteArray(span)
+    val uRows = u.duplicate()
+    val vRows = v.duplicate()
     var offset = lumaSize
     for (row in 0 until height / 2) {
         val rowStart = row * chromaRowStride
-        for (column in 0 until width / 2) {
-            val index = rowStart + column * chromaPixelStride
-            into[offset++] = v.get(index)
-            into[offset++] = u.get(index)
+        uRows.position(rowStart)
+        uRows.get(rowU, 0, span)
+        vRows.position(rowStart)
+        vRows.get(rowV, 0, span)
+        var index = 0
+        for (column in 0 until chromaColumns) {
+            into[offset++] = rowV[index]
+            into[offset++] = rowU[index]
+            index += chromaPixelStride
         }
     }
 }

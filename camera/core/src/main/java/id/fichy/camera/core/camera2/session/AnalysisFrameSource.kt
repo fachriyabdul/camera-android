@@ -9,10 +9,12 @@ import android.os.SystemClock
 import android.util.Size
 import android.view.Surface
 import id.fichy.camera.core.api.analysis.LumaFrame
+import id.fichy.camera.core.api.analysis.SharpnessMap
 import id.fichy.camera.core.api.analysis.uprightSharpness
 import id.fichy.camera.core.api.config.AnalysisFormat
 import id.fichy.camera.core.api.config.FrameAnalysisConfig
 import id.fichy.camera.core.detection.LumaDownscaler
+import java.nio.ByteBuffer
 
 internal class AnalysisFrameSource(
     size: Size,
@@ -27,12 +29,13 @@ internal class AnalysisFrameSource(
     private val minIntervalMillis = 1000L / config.maxFps
     private var lastFrameMillis = 0L
     private var lumaCopy = ByteArray(0)
+    private var scaledLuma = ByteArray(0)
     private var spareFrame: ByteArray? = null
-
-    val grabBuffer: FrameGrabBuffer? = config.frameGrab?.let { FrameGrabBuffer(it.bufferFrames) }
 
     @Volatile
     var paused = false
+
+    val grabBuffer: FrameGrabBuffer? = config.frameGrab?.let { FrameGrabBuffer(it.bufferFrames) }
 
     val surface: Surface
         get() = reader.surface
@@ -56,27 +59,18 @@ internal class AnalysisFrameSource(
             if (now - lastFrameMillis < minIntervalMillis) return
             lastFrameMillis = now
 
-            val luma = image.planes[0]
-            val withColor = config.format == AnalysisFormat.Rgb
-            val chromaU = if (withColor) image.planes[1] else null
-            val chromaV = if (withColor) image.planes[2] else null
             val rotation = rotationProvider()
-            grabBuffer?.let { runCatching { grab(it, image, now, rotation) } }
-            val sharpness = if (config.sharpness) {
-                if (lumaCopy.size != image.width * image.height) lumaCopy = ByteArray(image.width * image.height)
-                LumaDownscaler.copyLumaPlane(luma.buffer, luma.rowStride, luma.pixelStride, image.width, image.height, lumaCopy)
-                uprightSharpness(lumaCopy, image.width, image.height, rotation)
-            } else {
-                null
-            }
+            val planes = planesOf(image, now, rotation)
+            val withColor = config.format == AnalysisFormat.Rgb
+            val sharpness = if (config.sharpness) sharpnessOf(planes, image.width, image.height, rotation) else null
             val frame = LumaDownscaler.upright(
-                plane = luma.buffer,
-                rowStride = luma.rowStride,
-                pixelStride = luma.pixelStride,
-                chromaU = chromaU?.buffer,
-                chromaV = chromaV?.buffer,
-                chromaRowStride = chromaU?.rowStride ?: 0,
-                chromaPixelStride = chromaU?.pixelStride ?: 0,
+                plane = planes.luma,
+                rowStride = planes.lumaRowStride,
+                pixelStride = planes.lumaPixelStride,
+                chromaU = if (withColor) planes.chromaU else null,
+                chromaV = if (withColor) planes.chromaV else null,
+                chromaRowStride = planes.chromaRowStride,
+                chromaPixelStride = planes.chromaPixelStride,
                 width = image.width,
                 height = image.height,
                 rotationDegrees = rotation,
@@ -92,7 +86,55 @@ internal class AnalysisFrameSource(
         }
     }
 
-    private fun grab(buffer: FrameGrabBuffer, image: Image, timestampMillis: Long, rotationDegrees: Int) {
+    private fun planesOf(image: Image, timestampMillis: Long, rotationDegrees: Int): Planes {
+        val buffer = grabBuffer
+        val heap = buffer?.let { runCatching { grab(it, image, timestampMillis, rotationDegrees) }.getOrNull() }
+        if (heap != null) {
+            val lumaSize = image.width * image.height
+            return Planes(
+                luma = ByteBuffer.wrap(heap),
+                lumaRowStride = image.width,
+                lumaPixelStride = 1,
+                chromaU = ByteBuffer.wrap(heap).apply { position(lumaSize + 1) }.slice(),
+                chromaV = ByteBuffer.wrap(heap).apply { position(lumaSize) }.slice(),
+                chromaRowStride = image.width,
+                chromaPixelStride = 2,
+            )
+        }
+        val luma = image.planes[0]
+        val chromaU = image.planes[1]
+        return Planes(
+            luma = luma.buffer,
+            lumaRowStride = luma.rowStride,
+            lumaPixelStride = luma.pixelStride,
+            chromaU = chromaU.buffer,
+            chromaV = image.planes[2].buffer,
+            chromaRowStride = chromaU.rowStride,
+            chromaPixelStride = chromaU.pixelStride,
+        )
+    }
+
+    private fun sharpnessOf(planes: Planes, width: Int, height: Int, rotation: Int): SharpnessMap {
+        val factor = maxOf(1, maxOf(width, height) / SHARPNESS_REFERENCE_EDGE)
+        val heapLuma = planes.luma
+            .takeIf { it.hasArray() && planes.lumaPixelStride == 1 && planes.lumaRowStride == width }
+            ?.array()
+        if (heapLuma != null && factor > 1) return scaledSharpness(heapLuma, width, height, factor, rotation)
+        if (lumaCopy.size != width * height) lumaCopy = ByteArray(width * height)
+        LumaDownscaler.copyLumaPlane(planes.luma, planes.lumaRowStride, planes.lumaPixelStride, width, height, lumaCopy)
+        if (factor == 1) return uprightSharpness(lumaCopy, width, height, rotation)
+        return scaledSharpness(lumaCopy, width, height, factor, rotation)
+    }
+
+    private fun scaledSharpness(luma: ByteArray, width: Int, height: Int, factor: Int, rotation: Int): SharpnessMap {
+        val scaledWidth = width / factor
+        val scaledHeight = height / factor
+        if (scaledLuma.size != scaledWidth * scaledHeight) scaledLuma = ByteArray(scaledWidth * scaledHeight)
+        LumaDownscaler.boxDownscale(luma, width, height, factor, scaledLuma)
+        return uprightSharpness(scaledLuma, scaledWidth, scaledHeight, rotation)
+    }
+
+    private fun grab(buffer: FrameGrabBuffer, image: Image, timestampMillis: Long, rotationDegrees: Int): ByteArray {
         val size = image.width * image.height * 3 / 2
         val data = spareFrame?.takeIf { it.size == size } ?: ByteArray(size)
         spareFrame = null
@@ -112,9 +154,21 @@ internal class AnalysisFrameSource(
             into = data,
         )
         spareFrame = buffer.add(GrabbedFrame(timestampMillis, image.width, image.height, data, rotationDegrees))?.nv21
+        return data
     }
+
+    private class Planes(
+        val luma: ByteBuffer,
+        val lumaRowStride: Int,
+        val lumaPixelStride: Int,
+        val chromaU: ByteBuffer,
+        val chromaV: ByteBuffer,
+        val chromaRowStride: Int,
+        val chromaPixelStride: Int,
+    )
 
     private companion object {
         const val MAX_IMAGES = 3
+        const val SHARPNESS_REFERENCE_EDGE = 1000
     }
 }

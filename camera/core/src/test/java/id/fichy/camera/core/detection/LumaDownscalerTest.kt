@@ -110,4 +110,49 @@ class LumaDownscalerTest {
 
         assertArrayEquals(source, target)
     }
+
+    @Test
+    fun boxDownscaleAveragesEachBlock() {
+        val bytes = byteArrayOf(
+            10, 20, 30, 40,
+            30, 40, 50, 60,
+            0, 0, 100, 100,
+            0, 0, 100, 100,
+        )
+        val out = ByteArray(4)
+
+        LumaDownscaler.boxDownscale(bytes, 4, 4, 2, out)
+
+        assertArrayEquals(byteArrayOf(25, 45, 0, 100), out)
+    }
+
+    @Test
+    fun boxDownscaleIgnoresTheRemainderOfOddSizes() {
+        val bytes = ByteArray(5 * 3) { (it % 5 * 10).toByte() }
+        val out = ByteArray(2)
+
+        LumaDownscaler.boxDownscale(bytes, 5, 3, 2, out)
+
+        assertArrayEquals(byteArrayOf(5, 25), out)
+    }
+
+    @Test
+    fun boxDownscaleKeepsHighValuesUnsigned() {
+        val bytes = byteArrayOf(-1, -1, -1, -1)
+        val out = ByteArray(1)
+
+        LumaDownscaler.boxDownscale(bytes, 2, 2, 2, out)
+
+        assertEquals(255, out[0].toInt() and 0xFF)
+    }
+
+    @Test
+    fun boxDownscaleAveragesLargerFactors() {
+        val bytes = ByteArray(36) { (it % 6 * 10 + it / 6).toByte() }
+        val out = ByteArray(4)
+
+        LumaDownscaler.boxDownscale(bytes, 6, 6, 3, out)
+
+        assertArrayEquals(byteArrayOf(11, 41, 14, 44), out)
+    }
 }

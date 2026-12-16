@@ -243,6 +243,8 @@ engine.analysisFrames.collect { frame ->
 - Errors: `InvalidConfig` when `frameGrab` is not set or the analysis stream could not be opened (for example on the front lens); `CaptureFailed` when the requested frame is no longer buffered.
 - A stream frame uses the preview's exposure, so in dim light it can be blurry or dark. `FrameGrabConfig.limitMotionBlur = true` (default) keeps the fixed 30 fps range on the preview for that reason, which makes dim scenes darker. `PhotoCaptureRequest.limitMotionBlur` and the focus wait do not apply to `StreamFrame`.
 - Memory: each buffered frame is about 1.5 bytes per pixel (3 MB at 1920x1080). Frames are only copied while `frameGrab` is set.
+- Cost: every processed analysis frame also copies the full-size frame (about 17 ms at 2400x1080 on a mid-range device) and measures sharpness on a half-size version. Set `maxFps` to what your detector can keep up with (the sample uses 6 with `frameGrab`, 12 without), because frames you do not read are still processed.
+- The biggest cost we measured is not the stream size but `limitMotionBlur = true`: the fixed 30 fps range makes the camera and the preview work about twice as hard in dim light, where the camera would otherwise run slower. On a mid-range device the detector then took about 100 ms longer per frame and the preview was visibly less smooth. Turn it off (`FrameGrabConfig(limitMotionBlur = false)`) if your scenes are dim and smoothness matters more than blur, and let a quality gate wait for a sharp frame instead.
 - The quality checks (`DocumentQualityGate`, `DocumentPhotoInspector`) work the same on both sources. Expect different sharpness values from the lighter processing, so calibrate on the source you use.
 
 ## Changing things at runtime

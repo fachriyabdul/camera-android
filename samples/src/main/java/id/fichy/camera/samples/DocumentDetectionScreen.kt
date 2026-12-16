@@ -57,6 +57,8 @@ private const val AUTO_CAPTURE_COOLDOWN_MILLIS = 1_500L
 private const val RETRY_GATE_WAIT_MILLIS = 4_000L
 private const val RETRY_POLL_MILLIS = 100L
 private const val INSPECTION_DECODE_EDGE = 1568
+private const val DEFAULT_ANALYSIS_FPS = 12
+private const val GRAB_ANALYSIS_FPS = 6
 
 @Composable
 internal fun DocumentDetectionScreen(onBack: () -> Unit) {
@@ -76,6 +78,7 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
             analysis = FrameAnalysisConfig(
                 format = AnalysisFormat.Rgb,
                 sharpness = true,
+                maxFps = if (useFrameGrab) GRAB_ANALYSIS_FPS else DEFAULT_ANALYSIS_FPS,
                 frameGrab = if (useFrameGrab) FrameGrabConfig() else null,
             ),
         )
