@@ -79,7 +79,7 @@ internal class Camera2PreviewStarter(
                 preference = config.streamConfig.photoResolution,
             )
             if (analysis != null) {
-                AnalysisSizeSelector.select(map, resources.previewSize, analysis.targetLongEdge)?.let { size ->
+                AnalysisSizeSelector.select(map, resources.previewSize, analysis.cameraLongEdge)?.let { size ->
                     resources.analysisSource = runCatching { analysisSourceFactory(size, analysis) }.getOrNull()
                     resources.analysisSize = size.takeIf { resources.analysisSource != null }
                 }

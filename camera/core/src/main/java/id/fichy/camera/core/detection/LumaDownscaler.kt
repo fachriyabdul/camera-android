@@ -1,6 +1,7 @@
 package id.fichy.camera.core.detection
 
 import id.fichy.camera.core.api.analysis.LumaFrame
+import id.fichy.camera.core.api.analysis.SharpnessMap
 import java.nio.ByteBuffer
 
 internal object LumaDownscaler {
@@ -31,6 +32,26 @@ internal object LumaDownscaler {
         previewAspect = previewAspect,
     )
 
+    fun copyLumaPlane(
+        plane: ByteBuffer,
+        rowStride: Int,
+        pixelStride: Int,
+        width: Int,
+        height: Int,
+        into: ByteArray,
+    ) {
+        val source = plane.duplicate()
+        for (y in 0 until height) {
+            val rowStart = y * rowStride
+            if (pixelStride == 1) {
+                source.position(rowStart)
+                source.get(into, y * width, width)
+            } else {
+                for (x in 0 until width) into[y * width + x] = source.get(rowStart + x * pixelStride)
+            }
+        }
+    }
+
     fun upright(
         plane: ByteBuffer,
         rowStride: Int,
@@ -45,6 +66,7 @@ internal object LumaDownscaler {
         targetLongEdge: Int,
         timestampMillis: Long,
         previewAspect: Float? = null,
+        sharpness: SharpnessMap? = null,
     ): LumaFrame {
         val rotation = ((rotationDegrees % 360) + 360) % 360
         val swapped = rotation == 90 || rotation == 270
@@ -105,6 +127,7 @@ internal object LumaDownscaler {
             timestampMillis = timestampMillis,
             previewAspect = previewAspect ?: (uprightWidth.toFloat() / uprightHeight),
             argb = argb,
+            sharpness = sharpness,
         )
     }
 

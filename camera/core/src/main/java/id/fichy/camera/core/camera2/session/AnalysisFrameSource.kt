@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.util.Size
 import android.view.Surface
 import id.fichy.camera.core.api.analysis.LumaFrame
+import id.fichy.camera.core.api.analysis.uprightSharpness
 import id.fichy.camera.core.api.config.AnalysisFormat
 import id.fichy.camera.core.api.config.FrameAnalysisConfig
 import id.fichy.camera.core.detection.LumaDownscaler
@@ -24,6 +25,7 @@ internal class AnalysisFrameSource(
     private val reader: ImageReader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, MAX_IMAGES)
     private val minIntervalMillis = 1000L / config.maxFps
     private var lastFrameMillis = 0L
+    private var lumaCopy = ByteArray(0)
 
     val surface: Surface
         get() = reader.surface
@@ -49,6 +51,14 @@ internal class AnalysisFrameSource(
             val withColor = config.format == AnalysisFormat.Rgb
             val chromaU = if (withColor) image.planes[1] else null
             val chromaV = if (withColor) image.planes[2] else null
+            val rotation = rotationProvider()
+            val sharpness = if (config.sharpness) {
+                if (lumaCopy.size != image.width * image.height) lumaCopy = ByteArray(image.width * image.height)
+                LumaDownscaler.copyLumaPlane(luma.buffer, luma.rowStride, luma.pixelStride, image.width, image.height, lumaCopy)
+                uprightSharpness(lumaCopy, image.width, image.height, rotation)
+            } else {
+                null
+            }
             val frame = LumaDownscaler.upright(
                 plane = luma.buffer,
                 rowStride = luma.rowStride,
@@ -59,10 +69,11 @@ internal class AnalysisFrameSource(
                 chromaPixelStride = chromaU?.pixelStride ?: 0,
                 width = image.width,
                 height = image.height,
-                rotationDegrees = rotationProvider(),
+                rotationDegrees = rotation,
                 targetLongEdge = config.targetLongEdge,
                 timestampMillis = now,
                 previewAspect = previewAspectProvider(),
+                sharpness = sharpness,
             )
             onFrame(frame)
         } catch (_: Exception) {

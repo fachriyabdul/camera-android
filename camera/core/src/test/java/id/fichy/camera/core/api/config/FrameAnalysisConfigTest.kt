@@ -21,4 +21,16 @@ class FrameAnalysisConfigTest {
         assertThrows(IllegalArgumentException::class.java) { FrameAnalysisConfig(maxFps = 0) }
         assertThrows(IllegalArgumentException::class.java) { FrameAnalysisConfig(maxFps = 61) }
     }
+
+    @Test
+    fun sharpnessIsOffByDefault() {
+        assertEquals(false, FrameAnalysisConfig().sharpness)
+    }
+
+    @Test
+    fun sharpnessAsksTheCameraForAtLeast1280OnTheLongEdge() {
+        assertEquals(240, FrameAnalysisConfig().cameraLongEdge)
+        assertEquals(1280, FrameAnalysisConfig(sharpness = true).cameraLongEdge)
+        assertEquals(2000, FrameAnalysisConfig(targetLongEdge = 2000, sharpness = true).cameraLongEdge)
+    }
 }

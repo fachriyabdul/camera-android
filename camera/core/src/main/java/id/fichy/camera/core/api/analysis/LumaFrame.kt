@@ -7,6 +7,7 @@ class LumaFrame(
     val timestampMillis: Long,
     val previewAspect: Float,
     val argb: IntArray? = null,
+    val sharpness: SharpnessMap? = null,
 ) {
     init {
         require(width > 0 && height > 0) { "frame size must be positive" }
