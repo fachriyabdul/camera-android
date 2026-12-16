@@ -1,5 +1,6 @@
 package id.fichy.camera.samples
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +41,10 @@ import id.fichy.camera.core.api.config.CameraConfig
 import id.fichy.camera.core.api.config.FrameAnalysisConfig
 import id.fichy.camera.core.api.media.PhotoCaptureRequest
 import id.fichy.camera.core.api.result.CameraResult
+import id.fichy.camera.core.api.state.FocusState
 import id.fichy.camera.document.DocumentLock
+import id.fichy.camera.document.quality.DocumentPhotoInspector
+import id.fichy.camera.document.quality.QualityGateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -48,6 +52,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val AUTO_CAPTURE_COOLDOWN_MILLIS = 1_500L
+private const val RETRY_GATE_WAIT_MILLIS = 4_000L
+private const val RETRY_POLL_MILLIS = 100L
+private const val INSPECTION_DECODE_EDGE = 1568
 
 @Composable
 internal fun DocumentDetectionScreen(onBack: () -> Unit) {
@@ -59,7 +66,9 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
     DisposableEffect(mlDetector) { onDispose { mlDetector?.close() } }
     val scanner = remember(mlDetector) { DocumentScanner(mlDetector) }
     val focusThrottle = remember { FocusThrottle() }
-    val config = remember { CameraConfig(analysis = FrameAnalysisConfig(format = AnalysisFormat.Rgb)) }
+    val config = remember {
+        CameraConfig(analysis = FrameAnalysisConfig(format = AnalysisFormat.Rgb, sharpness = true))
+    }
 
     var snapshot by remember { mutableStateOf<ScanSnapshot?>(null) }
     var autoCapture by remember { mutableStateOf(false) }
@@ -75,23 +84,64 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
     fun currentTarget(): FocusTarget? =
         latestSnapshot?.focusTarget(latestViewSize.width.toFloat(), latestViewSize.height.toFloat())
 
-    fun capture(quad: NormalizedQuad?) {
+    suspend fun shoot(quad: NormalizedQuad?): DocumentShot? {
+        val outcome = engine.capturePhoto(
+            PhotoCaptureRequest(
+                displayName = "document_${System.currentTimeMillis()}.jpg",
+                cropQuad = quad,
+                limitMotionBlur = true,
+            ),
+        )
+        return when (outcome) {
+            is CameraResult.Success -> withContext(Dispatchers.IO) {
+                outcome.data.uri.path?.let { path ->
+                    decodeSampled(File(path), INSPECTION_DECODE_EDGE)?.let { bitmap ->
+                        DocumentShot(outcome.data, bitmap, DocumentPhotoInspector.inspect(bitmap))
+                    }
+                }
+            }
+
+            is CameraResult.Failure -> {
+                message = "Foto gagal: ${outcome.error}"
+                null
+            }
+        }
+    }
+
+    suspend fun awaitReadyGate(): NormalizedQuad? {
+        val deadline = SystemClock.elapsedRealtime() + RETRY_GATE_WAIT_MILLIS
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val current = latestSnapshot
+            val lock = current?.lock
+            val gate = current?.gate
+            if (lock is DocumentLock.Locked && (gate == QualityGateState.Ready || gate == QualityGateState.TimedOut)) {
+                return lock.quad
+            }
+            delay(RETRY_POLL_MILLIS)
+        }
+        return null
+    }
+
+    fun capture(quad: NormalizedQuad?, auto: Boolean) {
         if (capturing) return
         capturing = true
         scope.launch {
-            currentTarget()?.let { engine.focusAt(it.x, it.y) }
-            val outcome = engine.capturePhoto(
-                PhotoCaptureRequest("document_${System.currentTimeMillis()}.jpg", cropQuad = quad),
-            )
-            when (outcome) {
-                is CameraResult.Success -> {
-                    val bitmap = withContext(Dispatchers.IO) {
-                        outcome.data.uri.path?.let { decodeSampled(File(it), 1024) }
-                    }
-                    result = bitmap?.let(::DocumentResult)
-                    message = "Foto ${outcome.data.sizeBytes} B"
-                }
-                is CameraResult.Failure -> message = "Foto gagal: ${outcome.error}"
+            val focusWasLocked = engine.state.value.focus is FocusState.Locked
+            if (auto) engine.lockFocus() else currentTarget()?.let { engine.focusAt(it.x, it.y) }
+            var best = shoot(quad)
+            var retried = false
+            if (auto && best != null && !best.quality.isAcceptable) {
+                retried = true
+                message = "Foto kurang jelas, mengambil ulang"
+                scanner.reset()
+                snapshot = null
+                val second = shoot(awaitReadyGate() ?: quad)
+                if (second != null) best = keepBetter(best, second)
+            }
+            if (auto && !focusWasLocked) engine.unlockFocus()
+            best?.let { shot ->
+                result = DocumentResult(shot.bitmap)
+                message = shot.summary(retried)
             }
             scanner.reset()
             delay(AUTO_CAPTURE_COOLDOWN_MILLIS)
@@ -103,16 +153,20 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
         engine.analysisFrames.collect { frame ->
             val scanned = withContext(Dispatchers.Default) { scanner.scan(frame) }
             snapshot = scanned
+            val lock = scanned.lock
+            val settled = lock is DocumentLock.Locked && engine.state.value.focus is FocusState.Focused
             val target = scanned.focusTarget(latestViewSize.width.toFloat(), latestViewSize.height.toFloat())
-            if (target != null && !focusing && !capturing && focusThrottle.shouldRefocus(target, scanned.timestamp)) {
+            val canRefocus = target != null && !focusing && !capturing && !settled
+            if (canRefocus && focusThrottle.shouldRefocus(target, scanned.timestamp)) {
                 focusing = true
                 scope.launch {
                     engine.focusAt(target.x, target.y)
                     focusing = false
                 }
             }
-            val lock = scanned.lock
-            if (autoCaptureNow && lock is DocumentLock.Locked) capture(lock.quad)
+            val gate = scanned.gate
+            val gateOpen = gate == QualityGateState.Ready || gate == QualityGateState.TimedOut
+            if (autoCaptureNow && lock is DocumentLock.Locked && gateOpen) capture(lock.quad, auto = true)
         }
     }
 
@@ -158,11 +212,12 @@ internal fun DocumentDetectionScreen(onBack: () -> Unit) {
                     enabled = state.canCapturePhoto && !capturing,
                     onClick = {
                         val lock = snapshot?.lock
-                        capture((lock as? DocumentLock.Locked)?.quad ?: (lock as? DocumentLock.Tracking)?.quad)
+                        capture((lock as? DocumentLock.Locked)?.quad ?: (lock as? DocumentLock.Tracking)?.quad, auto = false)
                     },
                 ) { Text("Ambil") }
                 Text("Otomatis", style = MaterialTheme.typography.labelMedium)
-                Switch(checked = autoCapture, onCheckedChange = { autoCapture = it })            }
+                Switch(checked = autoCapture, onCheckedChange = { autoCapture = it })
+            }
         }
     }
 }
