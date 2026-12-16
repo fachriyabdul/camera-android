@@ -9,7 +9,7 @@ lifecycle = "2.11.1"
 coroutines = "1.11.0"
 robolectric = "4.17"
 mavenPublish = "0.37.0"
-onnxRuntime = "1.32.0"
+onnxRuntime = "1.23.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

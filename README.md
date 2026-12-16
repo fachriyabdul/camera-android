@@ -21,9 +21,9 @@ Requirements: minSdk 24. `camera-compose` and `camera-document` need Jetpack Com
 
 ```kotlin
 dependencies {
-    implementation("id.fichy.camera:camera-core:0.5.0")
-    implementation("id.fichy.camera:camera-compose:0.5.0")
-    implementation("id.fichy.camera:camera-document:0.5.0") // optional
+    implementation("id.fichy.camera:camera-core:0.5.1")
+    implementation("id.fichy.camera:camera-compose:0.5.1")
+    implementation("id.fichy.camera:camera-document:0.5.1") // optional
 }
 ```
 
@@ -328,7 +328,7 @@ engine.analysisFrames.collect { frame ->
 
 `detect` returns `null` when fewer than three corners are found with enough confidence, the quad is not convex or it is too small; `lastRejection` tells which. With three confident corners the fourth is completed as a parallelogram, so a hand covering one corner does not lose the document. Call `close()` when done.
 
-The module depends on ONNX Runtime (about 59 MB as an AAR across all ABIs; far less per ABI in a split APK).
+The module depends on ONNX Runtime 1.23.2 (about 30 MB as an AAR across all ABIs; about 7 MB of download for an arm64 device). Newer versions are larger, up to about 59 MB for 1.32.0.
 
 ### Model file (required)
 
