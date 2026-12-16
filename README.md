@@ -21,9 +21,9 @@ Requirements: minSdk 24. `camera-compose` and `camera-document` need Jetpack Com
 
 ```kotlin
 dependencies {
-    implementation("id.fichy.camera:camera-core:0.5.1")
-    implementation("id.fichy.camera:camera-compose:0.5.1")
-    implementation("id.fichy.camera:camera-document:0.5.1") // optional
+    implementation("id.fichy.camera:camera-core:0.6.0")
+    implementation("id.fichy.camera:camera-compose:0.6.0")
+    implementation("id.fichy.camera:camera-document:0.6.0") // optional
 }
 ```
 
@@ -84,7 +84,7 @@ LaunchedEffect(engine) {
 | `audioMode` | `RecordingAudioMode.Enabled` records audio (needs `RECORD_AUDIO`) |
 | `outputRotation` | `Auto` (default): photos and videos follow how the phone is held, even when the screen is locked. `Portrait` / `Landscape`: files are always turned that way. See [Output rotation](#output-rotation) |
 | `backgroundRecording` | `Discard` (default), `Save` or `Pause` a running recording when the preview stops. See [Recording when the preview stops](#recording-when-the-preview-stops) |
-| `analysis` | `null` = off. A `FrameAnalysisConfig(targetLongEdge = 240, maxFps = 12, format = Luma)` emits upright, downscaled frames on `engine.analysisFrames` (back lens only). `format = Rgb` also fills `frame.argb` (ARGB ints, usable with `Bitmap.createBitmap`) |
+| `analysis` | `null` = off. A `FrameAnalysisConfig(targetLongEdge = 240, maxFps = 12, format = Luma)` emits upright, downscaled frames on `engine.analysisFrames` (back lens only). `format = Rgb` also fills `frame.argb` (ARGB ints, usable with `Bitmap.createBitmap`). `sharpness = true` also fills `frame.sharpness` |
 | `streamConfig.previewAspectRatio` | `null` = full screen. `3:4`, `9:16` or `Custom` shows the preview in that ratio, centered |
 | `streamConfig.photoAspectRatio` | `null` = follow the preview: the photo is cropped to what the preview shows. Otherwise a fixed ratio |
 | `streamConfig.videoAspectRatio` | `null` = closest available size to the preview. Video is not cropped |
@@ -152,8 +152,11 @@ CameraConfig(
 | `targetLongEdge` | 240 | Longest side of the emitted frame in pixels (16..4096). The camera stream is chosen with at least `max(640, targetLongEdge)` on its long edge |
 | `maxFps` | 12 | Upper bound on frames per second (1..60) |
 | `format` | `Luma` | `Luma` fills `frame.luma` only. `Rgb` also fills `frame.argb`, which costs more CPU |
+| `sharpness` | `false` | Fills `frame.sharpness` with a `SharpnessMap` measured on the camera's own frame. The camera stream is then chosen with at least `max(1280, targetLongEdge)` on its long edge, which costs some CPU and memory |
 
 Every `LumaFrame` is upright, so no rotation is needed. If your collector is slower than the camera, old frames are dropped.
+
+`frame.sharpness` is a grid of 12 columns by 16 rows (16 by 12 for a landscape frame) in the same coordinates as the frame. Each cell is the variance of the Laplacian divided by the variance of the luma, so it does not depend on brightness; `at(column, row)` is `null` for cells with almost no texture. Scores compare well between frames of the same scene; the absolute values depend on the content, so calibrate any threshold on your own documents.
 
 ```kotlin
 engine.analysisFrames.collect { frame ->
@@ -179,6 +182,8 @@ engine.capturePhoto(
 
 - `maxFileSizeKb`: lowers the JPEG quality step by step until the file fits; fails with `FileWriteFailed` if it cannot at the minimum quality.
 - `cropQuad`: a `NormalizedQuad` cut out with perspective correction.
+- `limitMotionBlur`: asks the camera for a fixed 30 fps range so the shutter stays at or below about 1/30 s. Off by default. Photos in the dark can come out darker or noisier, and a device that has no fixed 30 fps range ignores it.
+- Every photo waits up to one second for focus and exposure to settle before the shutter fires, then fires anyway.
 - `displayName` is the file name, extension included. `CaptureMetadata` is deprecated and ignored: the mime type always describes the encoded file.
 
 To crop to an area of your own UI, mark it with `cameraOverlayFrame`. The photo is cut to that area when no `cropQuad` is given:
@@ -329,6 +334,44 @@ engine.analysisFrames.collect { frame ->
 `detect` returns `null` when fewer than three corners are found with enough confidence, the quad is not convex or it is too small; `lastRejection` tells which. With three confident corners the fourth is completed as a parallelogram, so a hand covering one corner does not lose the document. Call `close()` when done.
 
 The module depends on ONNX Runtime 1.23.2 (about 30 MB as an AAR across all ABIs; about 7 MB of download for an arm64 device). Newer versions are larger, up to about 59 MB for 1.32.0.
+
+### Quality gate and photo check
+
+Auto capture usually fires while the phone is still moving. Turn on `sharpness = true` and gate the capture on `DocumentQualityGate`:
+
+```kotlin
+// CameraConfig(analysis = FrameAnalysisConfig(format = AnalysisFormat.Rgb, sharpness = true))
+val gate = DocumentQualityGate()
+
+engine.analysisFrames.collect { frame ->
+    val lock = tracker.update(detector.detect(frame), frame.timestampMillis)
+    if (lock !is DocumentLock.Locked) {
+        gate.reset()
+        return@collect
+    }
+    when (val state = gate.update(frame, lock.quad)) {
+        is QualityGateState.Waiting -> Unit // state.issue: Moving, Blurry, TooDark, TooBright or null
+        QualityGateState.Ready, QualityGateState.TimedOut -> {
+            engine.lockFocus()
+            engine.capturePhoto(PhotoCaptureRequest("receipt.jpg", cropQuad = lock.quad, limitMotionBlur = true))
+            engine.unlockFocus()
+        }
+    }
+}
+```
+
+The gate is `Ready` after two good frames in a row: the corners are nearly still, the area inside the quad is neither dark nor clipped, and its sharpness has not dropped well below the best seen since the lock. It gives up with `TimedOut` after two seconds so a faded receipt never blocks the capture. Frames without a sharpness map, and documents with no texture, are never called blurry.
+
+After the photo, `DocumentPhotoInspector.inspect(bitmap)` measures it at a long edge of 1568 px:
+
+```kotlin
+val quality = DocumentPhotoInspector.inspect(bitmap)
+if (!quality.isAcceptable) {
+    quality.issues // Blurry, TooDark, TooBright or TooSmall
+}
+```
+
+`TooSmall` means the shorter side is under 360 px at that size, so a very long, narrow receipt will have small text for any reader that shrinks the image. The defaults live in `DocumentQualityConfig` and can be overridden through the `DocumentQualityGate` constructor. They are starting points: calibrate them on your own receipts. A heavily smeared document can lose so much contrast that it reads as having no texture, and an absolute threshold will not flag it.
 
 ### Model file (required)
 
