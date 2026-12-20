@@ -21,9 +21,9 @@ Requirements: minSdk 24. `camera-compose` and `camera-document` need Jetpack Com
 
 ```kotlin
 dependencies {
-    implementation("id.fichy.camera:camera-core:0.6.0")
-    implementation("id.fichy.camera:camera-compose:0.6.0")
-    implementation("id.fichy.camera:camera-document:0.6.0") // optional
+    implementation("id.fichy.camera:camera-core:0.7.0")
+    implementation("id.fichy.camera:camera-compose:0.7.0")
+    implementation("id.fichy.camera:camera-document:0.7.0") // optional
 }
 ```
 
