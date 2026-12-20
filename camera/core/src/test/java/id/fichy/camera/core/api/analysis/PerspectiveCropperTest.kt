@@ -1,7 +1,5 @@
-package id.fichy.camera.core.detection
+package id.fichy.camera.core.api.analysis
 
-import id.fichy.camera.core.api.analysis.NormalizedPoint
-import id.fichy.camera.core.api.analysis.NormalizedQuad
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

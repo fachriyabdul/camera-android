@@ -23,10 +23,7 @@ object DocumentPhotoInspector {
         } else {
             Bitmap.createScaledBitmap(bitmap, width, height, true)
         }
-        val readable = if (scaled.isHardware()) scaled.copy(Bitmap.Config.ARGB_8888, false) else scaled
-        val pixels = IntArray(width * height)
-        readable.getPixels(pixels, 0, width, 0, 0, width, height)
-        if (readable !== scaled) readable.recycle()
+        val pixels = scaled.argbPixels()
         if (scaled !== bitmap) scaled.recycle()
         return inspectLuma(lumaOf(pixels), width, height)
     }
@@ -58,12 +55,20 @@ object DocumentPhotoInspector {
         return photoEdgeSharpness(luma, width, height, columns, rows)
     }
 
-    private fun Bitmap.isHardware(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && config == Bitmap.Config.HARDWARE
-
     private const val TILES_SHORT = 12
     private const val TILES_LONG = 16
 }
+
+internal fun Bitmap.argbPixels(): IntArray {
+    val readable = if (isHardware()) copy(Bitmap.Config.ARGB_8888, false) else this
+    val pixels = IntArray(width * height)
+    readable.getPixels(pixels, 0, width, 0, 0, width, height)
+    if (readable !== this) readable.recycle()
+    return pixels
+}
+
+private fun Bitmap.isHardware(): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && config == Bitmap.Config.HARDWARE
 
 internal fun inspectionSize(width: Int, height: Int): Pair<Int, Int> {
     val scale = minOf(1f, DocumentQualityConfig.INSPECTION_LONG_EDGE.toFloat() / maxOf(width, height))

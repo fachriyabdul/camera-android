@@ -1,5 +1,6 @@
 package id.fichy.camera.document.ml
 
+import android.graphics.Bitmap
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -20,6 +21,8 @@ class OnnxDocumentQuadDetector(
 
     var lastRejection: MlRejection = MlRejection.None
         private set
+
+    fun detect(bitmap: Bitmap): NormalizedQuad? = detect(frameOf(bitmap))
 
     fun detect(frame: LumaFrame): NormalizedQuad? {
         lastRejection = MlRejection.None

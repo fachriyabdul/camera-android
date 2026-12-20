@@ -10,7 +10,7 @@ import id.fichy.camera.core.api.overlay.CameraOverlayFrame
 import id.fichy.camera.core.api.overlay.CameraOverlayFrameProvider
 import id.fichy.camera.core.api.storage.CameraOutputStore
 import id.fichy.camera.core.api.storage.PendingCameraOutput
-import id.fichy.camera.core.detection.PerspectiveCropper
+import id.fichy.camera.core.api.analysis.PerspectiveCropper
 import id.fichy.camera.core.image.ImageCompressor
 import id.fichy.camera.core.preview.PreviewTransformSnapshot
 import kotlinx.coroutines.CancellationException

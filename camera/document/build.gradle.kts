@@ -12,6 +12,8 @@ dependencies {
 
     api(project(":camera:core"))
     implementation(libs.onnxruntime.android)
+
+    testImplementation(libs.robolectric)
 }
 
 mavenPublishing {

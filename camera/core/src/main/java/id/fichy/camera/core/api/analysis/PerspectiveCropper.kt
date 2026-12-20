@@ -1,11 +1,9 @@
-package id.fichy.camera.core.detection
+package id.fichy.camera.core.api.analysis
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
-import id.fichy.camera.core.api.analysis.NormalizedPoint
-import id.fichy.camera.core.api.analysis.NormalizedQuad
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -15,12 +13,12 @@ internal data class CropSize(
     val height: Int,
 )
 
-internal object PerspectiveCropper {
+object PerspectiveCropper {
 
     private const val MAX_LONG_EDGE = 2400
     private const val MIN_EDGE = 16
 
-    fun outputSize(quad: NormalizedQuad, imageWidth: Int, imageHeight: Int): CropSize? {
+    internal fun outputSize(quad: NormalizedQuad, imageWidth: Int, imageHeight: Int): CropSize? {
         fun length(a: NormalizedPoint, b: NormalizedPoint): Float =
             hypot((a.x - b.x) * imageWidth, (a.y - b.y) * imageHeight)
 
